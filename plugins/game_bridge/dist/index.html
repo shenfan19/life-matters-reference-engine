@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Export</title>
+<style>
+  :root { --bg: #ffffff; --panel: #fafafa; --text: #1f1f1f; --mute: #6b6b6b; --primary: #007A33; --border: #d9d9d9; --grid: #ececec; --bad: #c62828; --warn: #a15c00;
+          --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647; }
+  :root[data-theme="dark"] { --bg: #141414; --panel: #1b1b1b; --text: #f0f0f0; --mute: #a0a0a0; --primary: #52c41a; --border: #303030; --grid: #262626; --bad: #ef5350; --warn: #f0a030;
+          --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font: 13px -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; display: flex; flex-direction: column; }
+  button { font: inherit; padding: 3px 10px; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 4px; cursor: pointer; }
+  button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  input, select { font: inherit; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; }
+  .mute { color: var(--mute); }
+  .bad { color: var(--bad); }
+  .warn { color: var(--warn); }
+  .mono { font-family: Consolas, monospace; }
+  header { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  header h2 { margin: 0 12px 0 0; font-size: 15px; color: var(--primary); }
+  header .where { margin-left: auto; }
+  main { flex: 1; display: grid; grid-template-columns: 270px 1fr 1.15fr; min-height: 0; }
+  main > section { border-right: 1px solid var(--border); padding: 10px 12px; overflow: auto; }
+  main > section:last-child { border-right: 0; }
+  h3 { margin: 4px 0 8px; font-size: 13px; }
+  .row { display: flex; align-items: center; gap: 6px; padding: 3px 4px; border-radius: 4px; }
+  .row.item { cursor: pointer; }
+  .row.item:hover { background: var(--panel); }
+  .row.item.on { outline: 1px solid var(--primary); background: var(--panel); }
+  .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag { font-size: 11px; padding: 0 5px; border: 1px solid var(--border); border-radius: 8px; color: var(--mute); }
+  .slot { border: 1px solid var(--border); border-radius: 6px; padding: 6px; margin-bottom: 6px; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { text-align: left; padding: 2px 8px 2px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+  dl { display: grid; grid-template-columns: 90px 1fr; gap: 3px 8px; margin: 0 0 10px; }
+  dt { color: var(--mute); }
+  dd { margin: 0; word-break: break-word; }
+  .chart { position: relative; }
+  .tip { position: absolute; pointer-events: none; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; font-size: 12px; display: none; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0; }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  .legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; }
+  .legend span.off { opacity: .4; }
+  footer { border-top: 1px solid var(--border); padding: 6px 12px; max-height: 26%; overflow: auto; }
+  pre.log { margin: 4px 0; white-space: pre-wrap; font-size: 12px; color: var(--mute); }
+  .msg { margin: 6px 0; }
+</style>
+</head>
+<body>
+<header id="head"></header>
+<main>
+  <section id="left"></section>
+  <section id="mid"></section>
+  <section id="right"></section>
+</main>
+<footer id="foot"></footer>
+<script>
+const PLUGIN_ID = 'game_bridge';
+const T = {
+  en: { title: 'Export', folder: 'Folder', slots: 'Slots', none: 'not set', installed: 'installed', use: 'use selected', del: 'remove', add: 'add slot',
+    newSlot: 'slot name', save: 'save slots', install: 'install to target', systems: 'Systems', opts: 'Deciders', search: 'search',
+    pick: 'Select a system or a decider on the left.', purpose: 'Purpose', signature: 'Signature', step: 'Step', readouts: 'Readouts', rates: 'Rates',
+    handles: 'Handles', context: 'Context', members: 'Members', warnings: 'Warnings', minutes: 'minutes', trial: 'Trial on the JavaScript core', days: 'days',
+    write: 'write', run: 'run', pack: 'make pack', zip: 'download zip', record: 'Installs', store: 'Packs in the store', upload: 'upload pack',
+    scs: 'This deployment does not write files: packs can be downloaded only.', worse: 'readout, 0 good to 1 worst', table: 'table', chart: 'chart',
+    noTarget: 'No target: no game repository was found next to the engine. Edit', runtimes: 'Runtimes', kind: 'kind', source: 'source',
+    readoutCap: 'Only the first eight readouts are drawn; the rest are in the table.', forSim: 'For sim', decider: 'Decider', busy: 'working ...', target: 'Target' },
+  zh: { title: '导出', folder: '文件夹', slots: '角色槽', none: '未设置', installed: '已装', use: '用选中的', del: '删除', add: '新增槽',
+    newSlot: '槽名', save: '保存角色槽', install: '安装到目标', systems: 'system', opts: 'opt 决策器', search: '搜索',
+    pick: '在左侧选一个 system 或 opt 决策器。', purpose: '用途', signature: '签名', step: '步长', readouts: '读数', rates: '速率',
+    handles: '手柄', context: '情境', members: '成员', warnings: '警告', minutes: '分钟', trial: '用 JS 核心试跑', days: '天',
+    write: '写入', run: '运行', pack: '生成小包', zip: '下载 zip', record: '安装记录', store: '小包仓库', upload: '上传小包',
+    scs: '当前部署不写文件，只能下载小包。', worse: '读数，0 最好，1 最糟', table: '表格', chart: '曲线',
+    noTarget: '没有目标：引擎旁边没找到游戏仓库。请编辑', runtimes: '运行时', kind: '种类', source: '来源',
+    readoutCap: '只画前八个读数，其余见表格。', forSim: '配套 sim', decider: '决策器', busy: '处理中……', target: '目标' },
+};
+let L = T.en;
+const S = { catalog: null, targets: {}, tid: null, sel: null, desc: null, trial: null, packs: [], record: [], scs: false, file: '', filter: '', view: 'chart', off: new Set(), msg: '', busy: false };
+
+function applyTheme(theme) { document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light'; }
+function applyLang(lang) { L = String(lang || '').startsWith('zh') ? T.zh : T.en; document.title = L.title; }
+const q = new URLSearchParams(location.search);
+applyTheme(q.get('theme')); applyLang(q.get('lang'));
+
+async function api(name, inputs = {}) {
+  try {
+    const r = await fetch('/api/plugins/' + PLUGIN_ID + '/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ inputs }) });
+    return await r.json();
+  } catch (e) { return { success: false, error: e.message }; }
+}
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === 'on') for (const [ev, f] of Object.entries(v)) e.addEventListener(ev, f); else if (k === 'class') e.className = v; else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? '' : v); }
+  for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) e.append(k instanceof Node ? k : String(k));
+  return e;
+}
+function problems(r) { return [r.error, ...(r.problems || [])].filter(Boolean).join('\n'); }
+function say(text) { S.msg = text; render(); }
+
+async function load() {
+  const [c, t, p] = await Promise.all([api('systems'), api('targets'), api('packs')]);
+  if (c.success) { S.catalog = c.catalog; S.scs = !!c.scs_mode; }
+  if (t.success) { S.targets = t.targets; S.file = t.file; S.scs = S.scs || !!t.scs_mode; if (!S.tid || !S.targets[S.tid]) S.tid = Object.keys(S.targets)[0] || null; }
+  if (p.success) { S.packs = p.packs; S.record = p.record; }
+  if (!c.success) S.msg = problems(c);
+  render();
+}
+
+async function select(kind, source) {
+  S.sel = { kind, source }; S.desc = null; S.trial = null; S.off = new Set(); render();
+  const d = await api('describe', { kind, source });
+  S.desc = d; render();
+  if (d.success && kind === 'sim') runTrial();
+}
+
+async function runTrial() {
+  if (!S.sel || S.sel.kind !== 'sim' || !S.desc || !S.desc.success) return;
+  const days = Number(document.getElementById('days') ? document.getElementById('days').value : 0) || defaultDays();
+  const handles = [];
+  for (const [c, h] of Object.entries(S.desc.handles)) {
+    const box = document.getElementById('h_' + c);
+    if (box && box.value !== '') handles.push({ concept: c, mode: h.mode, value: Number(box.value), source: 'player' });
+  }
+  S.trial = { busy: true, days }; render();
+  const r = await api('trial', { source: S.sel.source, days, handles });
+  S.trial = Object.assign(r, { days, handlesIn: handles }); render();
+}
+function defaultDays() { return S.desc && S.desc.step_minutes >= 60 ? 60 : 2; }
+
+async function act(fn) { if (S.busy) return; S.busy = true; S.msg = L.busy; render(); try { await fn(); } finally { S.busy = false; render(); } }
+const doPack = () => act(async () => { const r = await api('pack', S.sel); S.msg = r.success ? `${r.pack.pack_id}: ${r.pack.status}` : problems(r); await load(); });
+const doInstall = () => act(async () => { const r = await api('install', { target: S.tid }); S.msg = r.success ? r.install.log.join('\n') : problems(r); await load(); });
+async function saveSlots(slots) { const r = await api('save_target', { target: S.tid, slots }); if (!r.success) say(problems(r)); await load(); }
+async function download(packId, source, kind) {
+  const r = await api('download', { pack_id: packId, source, kind });
+  if (!r.success) return say(problems(r));
+  const bytes = Uint8Array.from(atob(r.zip_base64), ch => ch.charCodeAt(0));
+  const a = el('a', { href: URL.createObjectURL(new Blob([bytes], { type: 'application/zip' })), download: r.filename });
+  document.body.append(a); a.click(); a.remove();
+}
+function doZip() {
+  const meta = selMeta(); const id = meta ? `${meta.id}@${meta.version}` : '';
+  if (S.packs.some(p => p.pack_id === id) || S.scs) return download(id, S.sel.source, S.sel.kind);
+  act(async () => { const r = await api('pack', S.sel); if (!r.success) { S.msg = problems(r); return; } await load(); await download(r.pack.pack_id); });
+}
+function upload(file) {
+  const fr = new FileReader();
+  fr.onload = () => act(async () => { const b64 = String(fr.result).split(',')[1]; const r = await api('upload', { zip_base64: b64 }); S.msg = r.success ? `${r.pack.pack_id}: ok` : problems(r); await load(); });
+  fr.readAsDataURL(file);
+}
+function selMeta() {
+  if (!S.sel || !S.catalog) return null;
+  return (S.sel.kind === 'opt' ? S.catalog.opts : S.catalog.systems).find(x => x.id === S.sel.source || x.file === S.sel.source) || null;
+}
+
+/* ---------------- header and left column ---------------- */
+function renderHead() {
+  const h = document.getElementById('head'); h.replaceChildren(el('h2', {}, 'LM ' + L.title));
+  const ids = Object.keys(S.targets);
+  if (ids.length) {
+    const pickTarget = el('select', { title: L.target, on: { change: e => { S.tid = e.target.value; render(); } } },
+      ...ids.map(id => el('option', { value: id }, S.targets[id].title || id)));
+    pickTarget.value = S.tid;
+    h.append(el('span', { class: 'mute' }, L.target), pickTarget);
+  }
+  const t = S.targets[S.tid];
+  if (t) h.append(el('span', { class: 'where mute mono' }, `${L.folder} ${t.state.folder}`, t.state.exists ? '' : ' ✗'));
+  else h.append(el('span', { class: 'where mute' }, `${L.noTarget} ${S.file}`));
+}
+
+function renderLeft() {
+  const box = document.getElementById('left'); box.replaceChildren();
+  const t = S.targets[S.tid];
+  if (t) {
+    box.append(el('h3', {}, L.slots));
+    const slots = Object.assign({}, t.slots || {});
+    for (const [name, s] of Object.entries(slots)) {
+      const now = t.state.slots_now[name];
+      box.append(el('div', { class: 'slot' },
+        el('div', { class: 'row' }, el('b', { class: 'grow' }, name), el('span', { class: 'tag' }, s.kind)),
+        el('div', { class: 'row' }, el('span', { class: 'grow mono' }, s.source || L.none)),
+        el('div', { class: 'row mute' }, el('span', { class: 'grow' }, `${L.installed}: ${now || L.none}`)),
+        S.scs ? null : el('div', { class: 'row' },
+          el('button', { disabled: !S.sel, on: { click: () => saveSlots(Object.assign(slots, { [name]: { kind: S.sel.kind, source: S.sel.source } })) } }, L.use),
+          el('button', { on: { click: () => { delete slots[name]; saveSlots(slots); } } }, L.del))));
+    }
+    if (!S.scs) {
+      const nm = el('input', { placeholder: L.newSlot, size: 10 });
+      box.append(el('div', { class: 'row' }, nm, el('button', { disabled: !S.sel, on: { click: () => { const n = nm.value.trim(); if (n && S.sel) saveSlots(Object.assign(slots, { [n]: { kind: S.sel.kind, source: S.sel.source } })); } } }, L.add)));
+      box.append(el('div', { class: 'row' }, el('button', { class: 'primary', disabled: S.busy || !Object.keys(slots).length, on: { click: doInstall } }, L.install)));
+    }
+    box.append(el('h3', {}, L.runtimes));
+    for (const [pkg, r] of Object.entries(t.state.runtimes)) box.append(el('div', { class: 'row' }, el('span', { class: 'tag' }, pkg), el('span', { class: 'grow ' + (r.ok ? 'mute' : 'warn'), title: r.path }, r.note)));
+  }
+  const search = el('input', { placeholder: L.search, value: S.filter, on: { input: e => { S.filter = e.target.value; renderList(list); } } });
+  const list = el('div');
+  box.append(el('h3', {}, L.systems + ' / ' + L.opts), search, list);
+  renderList(list);
+}
+function renderList(list) {
+  list.replaceChildren();
+  if (!S.catalog) return;
+  const f = S.filter.toLowerCase();
+  for (const [kind, items] of [['sim', S.catalog.systems], ['opt', S.catalog.opts]]) {
+    for (const x of items) {
+      if (f && !(`${x.id} ${x.purpose}`.toLowerCase().includes(f))) continue;
+      const on = S.sel && S.sel.kind === kind && S.sel.source === x.id;
+      const stored = S.packs.find(p => p.pack_id === `${x.id}@${x.version}`);
+      list.append(el('div', { class: 'row item' + (on ? ' on' : ''), title: x.purpose, on: { click: () => select(kind, x.id) } },
+        el('span', { class: 'grow' }, x.id), el('span', { class: 'tag' }, kind === 'opt' ? x.kind : 'sim'), el('span', { class: 'mute' }, 'v' + x.version),
+        stored ? el('span', { class: stored.status === 'verified' ? 'mute' : 'warn', title: stored.status }, stored.status === 'verified' ? '✓' : '·') : null));
+    }
+  }
+}
+
+/* ---------------- detail ---------------- */
+function renderMid() {
+  const box = document.getElementById('mid'); box.replaceChildren();
+  if (S.scs) box.append(el('div', { class: 'msg warn' }, L.scs));
+  if (S.msg) box.append(el('pre', { class: 'log' }, S.msg));
+  if (!S.sel) return box.append(el('p', { class: 'mute' }, L.pick));
+  const d = S.desc;
+  if (!d) return box.append(el('p', { class: 'mute' }, L.busy));
+  if (!d.success) return box.append(el('pre', { class: 'log bad' }, problems(d)));
+  if (d.kind === 'opt') {
+    const sp = d.spec;
+    box.append(el('h3', {}, `${sp.id} v${sp.version || 1}`), el('dl', {},
+      el('dt', {}, L.purpose), el('dd', {}, sp.purpose || ''), el('dt', {}, L.decider), el('dd', {}, sp.kind),
+      el('dt', {}, L.forSim), el('dd', { class: 'mono' }, sp.for_sim || ''), el('dt', {}, L.readouts), el('dd', { class: 'mono' }, (sp.reads || []).join(', ')),
+      el('dt', {}, L.handles), el('dd', { class: 'mono' }, Object.entries(sp.handles || {}).map(([c, m]) => `${c} ${m}`).join(', ')),
+      el('dt', {}, L.warnings), el('dd', { class: d.problems.length ? 'bad' : 'mute' }, d.problems.join('; ') || '0')));
+  } else {
+    box.append(el('h3', {}, `${d.id} v${d.version}`), el('dl', {},
+      el('dt', {}, L.purpose), el('dd', {}, d.purpose || ''), el('dt', {}, L.signature), el('dd', { class: 'mono' }, d.signature),
+      el('dt', {}, L.step), el('dd', {}, `${d.step_minutes} ${L.minutes}`), el('dt', {}, L.readouts), el('dd', { class: 'mono' }, d.readouts.join(', ') || '-'),
+      el('dt', {}, L.rates), el('dd', { class: 'mono' }, d.rates.join(', ') || '-'),
+      el('dt', {}, L.handles), el('dd', { class: 'mono' }, Object.entries(d.handles).map(([c, h]) => `${c} ${h.mode} ${h.unit || ''} ref ${h.reference}`).join(', ') || '-'),
+      el('dt', {}, L.context), el('dd', { class: 'mono' }, d.context.join(', ') || '-'),
+      el('dt', {}, L.warnings), el('dd', { class: d.warnings.length ? 'warn' : 'mute' }, d.warnings.length ? d.warnings.join('; ') : '0')));
+    const tb = el('table', {}, el('tr', {}, el('th', {}, L.members + ` ${d.members.length}`), el('th', {}, 'confidence')));
+    for (const m of d.members) tb.append(el('tr', {}, el('td', { class: 'mono' }, m.model.split('/').pop()), el('td', {}, m.confidence === null ? '-' : String(m.confidence))));
+    box.append(tb);
+  }
+  box.append(el('div', { class: 'row', style: 'margin-top:10px' },
+    S.scs ? null : el('button', { class: 'primary', disabled: S.busy, on: { click: doPack } }, L.pack),
+    el('button', { disabled: S.busy, on: { click: doZip } }, L.zip)));
+}
+
+/* ---------------- trial chart ---------------- */
+function renderRight() {
+  const box = document.getElementById('right'); box.replaceChildren();
+  if (!S.sel || S.sel.kind !== 'sim' || !S.desc || !S.desc.success) return;
+  const d = S.desc;
+  box.append(el('h3', {}, L.trial));
+  const days = el('input', { id: 'days', type: 'number', min: '0.1', step: 'any', value: S.trial ? S.trial.days : defaultDays(), style: 'width:70px' });
+  box.append(el('div', { class: 'row' }, days, L.days, el('button', { on: { click: runTrial } }, L.run),
+    el('button', { on: { click: () => { S.view = S.view === 'chart' ? 'table' : 'chart'; render(); } } }, S.view === 'chart' ? L.table : L.chart)));
+  for (const [c, h] of Object.entries(d.handles)) {
+    const was = S.trial && S.trial.handlesIn ? (S.trial.handlesIn.find(w => w.concept === c) || {}).value : undefined;
+    box.append(el('div', { class: 'row' }, el('span', { class: 'grow mono' }, `${c} (${h.mode}, ${h.unit || '-'})`), el('span', { class: 'mute' }, L.write), el('input', { id: 'h_' + c, type: 'number', step: 'any', placeholder: String(h.reference), value: was === undefined ? '' : was, style: 'width:80px' })));
+  }
+  const tr = S.trial;
+  if (!tr || tr.busy) return box.append(el('p', { class: 'mute' }, L.busy));
+  if (!tr.success) return box.append(el('pre', { class: 'log bad' }, problems(tr)));
+  const names = tr.readouts;
+  if (S.view === 'table') return box.append(tableView(tr, names));
+  box.append(chart(tr, names.slice(0, 8)));
+  if (names.length > 8) box.append(el('p', { class: 'mute' }, L.readoutCap));
+  if (tr.warnings && tr.warnings.length) box.append(el('pre', { class: 'log warn' }, tr.warnings.join('\n')));
+}
+function tableView(tr, names) {
+  const step = Math.max(1, Math.floor(tr.series.length / 24));
+  const tb = el('table', {}, el('tr', {}, el('th', {}, L.days), ...names.map(n => el('th', { class: 'mono' }, n))));
+  tr.series.forEach((s, i) => { if (i % step && i !== tr.series.length - 1) return; tb.append(el('tr', {}, el('td', {}, (s.minute / 1440).toFixed(2)), ...names.map(n => el('td', {}, fmt(s.readouts[n]))))); });
+  return tb;
+}
+function fmt(x) { return typeof x === 'number' ? x.toFixed(3) : '-'; }
+function chart(tr, names) {
+  const NS = 'http://www.w3.org/2000/svg', W = 520, H = 260, m = { l: 34, r: 10, t: 8, b: 26 };
+  const xs = tr.series.map(s => s.minute / 1440), xmax = Math.max(...xs) || 1;
+  const X = x => m.l + (W - m.l - m.r) * x / xmax, Y = y => m.t + (H - m.t - m.b) * (1 - y);
+  const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', '100%');
+  const mk = (tag, a) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); svg.append(e); return e; };
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  for (const y of [0, 0.25, 0.5, 0.75, 1]) {
+    mk('line', { x1: m.l, x2: W - m.r, y1: Y(y), y2: Y(y), stroke: css('--grid'), 'stroke-width': 1 });
+    mk('text', { x: m.l - 6, y: Y(y) + 4, 'text-anchor': 'end', 'font-size': 10, fill: css('--mute') }).textContent = y;
+  }
+  for (const x of [0, xmax / 2, xmax]) mk('text', { x: X(x), y: H - 8, 'text-anchor': 'middle', 'font-size': 10, fill: css('--mute') }).textContent = (+x.toFixed(2)) + ' ' + L.days;
+  names.forEach((n, i) => {
+    if (S.off.has(n)) return;
+    const pts = tr.series.map((s, j) => typeof s.readouts[n] === 'number' ? `${X(xs[j]).toFixed(1)},${Y(s.readouts[n]).toFixed(1)}` : null).filter(Boolean).join(' ');
+    mk('polyline', { points: pts, fill: 'none', stroke: css('--s' + (i + 1)), 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
+  });
+  const cross = mk('line', { y1: m.t, y2: H - m.b, stroke: css('--mute'), 'stroke-width': 1, visibility: 'hidden' });
+  const hit = mk('rect', { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: 'transparent' });
+  const wrap = el('div', { class: 'chart' }), tip = el('div', { class: 'tip' });
+  hit.addEventListener('mousemove', e => {
+    const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width;
+    let j = 0, best = Infinity; xs.forEach((v, k) => { const dd = Math.abs(X(v) - x); if (dd < best) { best = dd; j = k; } });
+    cross.setAttribute('x1', X(xs[j])); cross.setAttribute('x2', X(xs[j])); cross.setAttribute('visibility', 'visible');
+    const s = tr.series[j];
+    tip.replaceChildren(el('div', { class: 'mute' }, `${xs[j].toFixed(2)} ${L.days}`), ...names.filter(n => !S.off.has(n)).map(n => el('div', {}, el('i', { style: `display:inline-block;width:10px;height:3px;margin-right:4px;background:var(--s${names.indexOf(n) + 1})` }), `${n} ${fmt(s.readouts[n])}`)));
+    tip.style.display = 'block';
+    const px = X(xs[j]) * r.width / W; tip.style.left = (px > r.width / 2 ? px - tip.offsetWidth - 12 : px + 12) + 'px'; tip.style.top = '10px';
+  });
+  hit.addEventListener('mouseleave', () => { cross.setAttribute('visibility', 'hidden'); tip.style.display = 'none'; });
+  const legend = el('div', { class: 'legend' }, ...names.map((n, i) => el('span', { class: S.off.has(n) ? 'off' : '', on: { click: () => { S.off.has(n) ? S.off.delete(n) : S.off.add(n); render(); } } }, el('i', { style: `background:var(--s${i + 1})` }), el('span', { class: 'mono' }, n))));
+  wrap.append(el('div', { class: 'mute' }, L.worse), legend, svg, tip);
+  return wrap;
+}
+
+/* ---------------- footer ---------------- */
+function renderFoot() {
+  const box = document.getElementById('foot'); box.replaceChildren();
+  const up = el('input', { type: 'file', accept: '.zip', style: 'display:none', on: { change: e => e.target.files[0] && upload(e.target.files[0]) } });
+  box.append(el('div', { class: 'row' }, el('b', {}, L.record), el('span', { class: 'grow' }), S.scs ? null : el('button', { on: { click: () => up.click() } }, L.upload), up));
+  for (const r of S.record.slice(0, 8)) box.append(el('details', {}, el('summary', {}, `${r.at}  ${(S.targets[r.target] || {}).title || r.target}  ` + Object.entries(r.packs).map(([k, v]) => `${k}=${v}`).join(', ')), el('pre', { class: 'log' }, r.log.join('\n'))));
+  box.append(el('div', { class: 'row', style: 'margin-top:6px' }, el('b', {}, L.store)));
+  for (const p of S.packs) box.append(el('div', { class: 'row' }, el('span', { class: 'mono grow' }, p.pack_id), el('span', { class: 'tag' }, p.kind),
+    el('span', { class: p.status === 'verified' ? 'mute' : 'warn' }, p.status), el('span', { class: 'mono mute' }, (p.digest || '').slice(0, 8)), el('span', { class: 'mute' }, p.built_at),
+    el('button', { on: { click: () => download(p.pack_id) } }, L.zip)));
+}
+
+function render() { renderHead(); renderLeft(); renderMid(); renderRight(); renderFoot(); }
+
+window.addEventListener('message', e => {
+  if (!e.data || e.data.type !== 'lm-init') return;
+  applyTheme(e.data.theme); applyLang(e.data.lang); render();
+});
+parent.postMessage({ type: 'lm-ready' }, '*');
+load();
+</script>
+</body>
+</html>

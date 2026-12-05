@@ -2,8 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LMCore } from '../../runtime/lm_core.js';
-import { LookupCore } from '../../runtime/lookup_core.js';
+import { LMCore } from '../../runtime/sim/lm_core.js';
+import { LookupCore } from '../../runtime/sim/lookup_core.js';
 import { buildLookupTable } from '../../tools/build_lookup.mjs';
 import { model as toyModel, bridge as toyBridge, spec as toySpec } from './toy_system.mjs';
 

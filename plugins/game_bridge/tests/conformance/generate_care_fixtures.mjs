@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { compile } from '../../runtime/expr.js';
+import { compile } from '../../runtime/sim/expr.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const care = process.env.CARE_PATH || path.resolve(here, '../../../../../game-care-for-you');

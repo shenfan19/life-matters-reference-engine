@@ -1,6 +1,8 @@
 # The glucose side of a person with diabetes, as a game asks for it.
 system_version: 1
 id: diabetes_care
+version: 1
+purpose: The glucose side of a person with diabetes, step by step through the day.
 goal: [glycemic_level, frailty, mood_valence]
 include_tags: [diabetes]
 supply_from_game: [carb_intake, activity_load]

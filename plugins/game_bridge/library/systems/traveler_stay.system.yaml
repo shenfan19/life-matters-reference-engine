@@ -4,6 +4,8 @@
 # loneliness is not a goal: no model provides it. A game computes it from social_contact itself until a component exists.
 system_version: 1
 id: traveler_stay
+version: 1
+purpose: The body of a person living through hard days, stepped by the day, with readouts that weigh on survival.
 goal: [fatigue, infection_burden, hydration_deficit, energy_deficit, injury_burden, mobility_loss, psychological_strain, oxygen_deficit, nutrient_deficit]
 include_models:
   - references/medical/physiology/human_body/lifestyle_inputs_2026

@@ -1,0 +1,14 @@
+# A rollout decider for the diabetes_care pack: at each decision it tries three levels of activity over the next six hours through the
+# forecast port, and keeps the one that leaves the glycemic readout lowest. An example of the opt contract, not a recommendation.
+opt_version: 1
+id: glycemic_activity
+version: 1
+purpose: Choose a level of activity by trying each over the next six hours and keeping the lowest glycemic readout.
+for_sim: diabetes_care
+kind: rollout
+reads: [glycemic_level]
+handles: {activity_load: level}
+objective: {glycemic_level: 1.0}
+constraints: {}
+horizon_minutes: 360
+max_evaluations: 8

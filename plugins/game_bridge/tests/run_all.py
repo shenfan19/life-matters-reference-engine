@@ -17,6 +17,7 @@ NODE = shutil.which('node')
 GROUPS = [
     ('bridge, composition and exports (test_bridge.py)', [PY, os.path.join(HERE, 'test_bridge.py')]),
     ('copying the runtime (test_vendor.py)', [PY, os.path.join(HERE, 'test_vendor.py')]),
+    ('packs, installs and the pack store (test_pack.py)', [PY, os.path.join(HERE, 'test_pack.py')]),
     ('no game word in the runtime', [PY, os.path.join(HERE, 'no_game_words', 'test_no_game_words.py')]),
     ('messages against the schema (test_interface_schema.py)', [PY, os.path.join(HERE, 'test_interface_schema.py')]),
     ('vocabulary.json matches concepts.yaml', [PY, os.path.join(HERE, '..', 'tools', 'build_vocabulary.py'), '--check']),
@@ -27,6 +28,7 @@ if NODE:
         ('LM core against the engine and Care fixtures (conformance/run.mjs)', [NODE, os.path.join(conf, 'run.mjs')]),
         ('lookup core against the LM core (conformance/run_lookup.mjs)', [NODE, os.path.join(conf, 'run_lookup.mjs')]),
         ('interface behaviour (conformance/run_interface.mjs)', [NODE, os.path.join(conf, 'run_interface.mjs')]),
+        ('deciders of the opt contract (conformance/run_opt.mjs)', [NODE, os.path.join(conf, 'run_opt.mjs')]),
     ]
 
 

@@ -1,7 +1,7 @@
 # 0164 — The One Life Plugin: Replayable Lives on the Virtual Human
 
 **Date**: 2026-10-24
-**Status**: ✅ implemented
+**Status**: ❌ withdrawn on 2026-12-04, the plugin was removed
 
 ---
 

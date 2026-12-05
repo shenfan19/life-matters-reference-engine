@@ -1,4 +1,5 @@
 {
+  "package": "lm-sim",
   "runtime_version": "0.1.0",
   "contract_version": 1,
   "vocabulary_version": 4

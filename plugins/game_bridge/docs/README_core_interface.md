@@ -1,8 +1,8 @@
 # Core interface
 
-The core interface is the one contract between an adapter and a computational core. A game, or the adapter written for it, sends concepts in and reads concepts out. A core, whether it integrates an LM model, looks values up in a table or asks a learned model, answers the same messages. Swapping one core for another changes nothing on the adapter side, and the conformance tests below say how closely two cores must agree.
+The core interface, called the sim contract, is the one contract between an adapter and a computational core. A game, or the adapter written for it, sends concepts in and reads concepts out. A core, whether it integrates an LM model, looks values up in a table or asks a learned model, answers the same messages. Swapping one core for another changes nothing on the adapter side, and the conformance tests below say how closely two cores must agree.
 
-The contract is version 1. The messages are JSON. [core_interface.schema.json](core_interface.schema.json) is the formal description, and a test checks the messages of both shipped cores against it.
+The contract is version 1. The messages are JSON. Deciding what to do next is a separate contract, the opt contract in [README_opt_interface.md](README_opt_interface.md); a core never decides, and a decider never steps a body. [core_interface.schema.json](core_interface.schema.json) is the formal description, and a test checks the messages of both shipped cores against it.
 
 ## What to open
 
@@ -114,11 +114,11 @@ A handle is a concept the game writes into the person, such as carbohydrate eate
 
 ### LM core
 
-`runtime/lm_core.js`. It is made from the flat model and the bridge description of a system (`backend.py export lmcore`), which are two JSON documents. It reads presets from the `simulation.plans` of the flat model, with the schedule rules of the LM Reference Engine: a window is `[time_start, time_end)`, the default window is the whole day, a single `time_start` is a window of one step, a total is spread over the steps of its window, a level is held, `days` and `date_range` filter which days fire.
+`runtime/sim/lm_core.js`. It is made from the flat model and the bridge description of a system (`backend.py export lmcore`), which are two JSON documents. It reads presets from the `simulation.plans` of the flat model, with the schedule rules of the LM Reference Engine: a window is `[time_start, time_end)`, the default window is the whole day, a single `time_start` is a window of one step, a total is spread over the steps of its window, a level is held, `days` and `date_range` filter which days fire.
 
 ### Lookup core
 
-`runtime/lookup_core.js`. `tools/build_lookup.mjs` runs the LM core on a grid and writes a table that maps the readouts now and one step of handles to the readouts one step later; the lookup core interpolates linearly between grid points. The header of the table names the system, the runtime and vocabulary versions and the hashes of the model and the bridge it came from. A lookup core is exact only where the readouts are the whole state of the system. The builder refuses a system that has other state variables, unless the spec lists them; they are then held at their initial value and the table says so in `hidden_fixed`. The table carries a tolerance per readout, measured against the LM core on random trajectories. A lookup core has no clock and no presets.
+`runtime/sim/lookup_core.js`. `tools/build_lookup.mjs` runs the LM core on a grid and writes a table that maps the readouts now and one step of handles to the readouts one step later; the lookup core interpolates linearly between grid points. The header of the table names the system, the runtime and vocabulary versions and the hashes of the model and the bridge it came from. A lookup core is exact only where the readouts are the whole state of the system. The builder refuses a system that has other state variables, unless the spec lists them; they are then held at their initial value and the table says so in `hidden_fixed`. The table carries a tolerance per readout, measured against the LM core on random trajectories. A lookup core has no clock and no presets.
 
 ### AI core
 
@@ -156,10 +156,10 @@ The fixtures are committed. `generate_engine_fixtures.py` needs the reference en
 
 ## 8. Versions and files
 
-- runtime version: `runtime/version.json`, in `hello` and in the stamp of a copied runtime.
+- runtime version: `runtime/sim/version.json`, in `hello` and in the stamp of a copied runtime. The opt runtime has its own, `runtime/opt/version.json`.
 - contract version: 1, in every message.
 - vocabulary version: `library/concepts.yaml`, in `bridge.vocabulary_version`, in `runtime/vocabulary.json`, in `init`. It rises whenever a concept is added or removed or changes its mode or meaning.
 
-`tools/vendor.py copy <folder>` copies `runtime/` into a game with `RUNTIME_STAMP.json`, which holds the versions and a hash for every file. `tools/vendor.py check <folder>` fails when a copied file was changed, removed or added, and says when the copy is older than the source. A game never edits the copied files.
+`tools/vendor.py copy sim <folder>` copies `runtime/sim` into a game with `RUNTIME_STAMP.json`, which holds the versions and a hash for every file. `tools/vendor.py check <folder>` fails when a copied file was changed, removed or added, and says when the copy is older than the source. A game never edits the copied files.
 
-`runtime/vocabulary.json` is the vocabulary in JSON, for adapters. `tools/build_vocabulary.py` writes it from `library/concepts.yaml`.
+`runtime/sim/vocabulary.json` is the vocabulary in JSON, for adapters. `tools/build_vocabulary.py` writes it from `library/concepts.yaml`.

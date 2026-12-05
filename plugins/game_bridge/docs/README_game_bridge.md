@@ -2,6 +2,8 @@
 
 Game Bridge lets a game use LM models without knowing them. A model keeps its equations. Next to it sits a small bridge file that says which game-neutral concept each variable answers to, for example that `blood_glucose` is the concept `glycemic_level`. A game asks for concepts in a system file. The plugin picks the models that give those concepts, joins them into one flat LM model, and exports it for the game: as it is for any LM engine, as a Care for You condition model, or as a fragment of a Teleporter era file. When a new model is added to the library with its bridge file, every game that asks for the concept gets it, and the game code does not change.
 
+What leaves the engine is a pack: a folder with the flat model, its concept description, the checks it passed and a digest, made from one system and read by a game without the library. The export page of the plugin makes packs, installs them into the packs folder of a game and copies the runtime beside them, see section 12.
+
 The output does not depend on how a game runs it. A game that rewrites the equations in JavaScript reads two files, and a game that calls a backend engine runs the flat file in the LM Reference Engine. Both read the same concept description.
 
 ## What to open
@@ -16,6 +18,8 @@ The output does not depend on how a game runs it. A game that rewrites the equat
 | Which command or endpoint do I call | Section 9 |
 | How do I know it is faithful, and what can it not do | Sections 10 and 11 |
 | What runs a composed system inside a game, and how it gets there | Section 8.6 and [README_core_interface.md](README_core_interface.md) |
+| What is a pack, and how does it get into a game | Section 12 |
+| How does a game decide what to do next | [README_opt_interface.md](README_opt_interface.md) |
 
 ## 1. The layers
 
@@ -184,12 +188,16 @@ A name or function a target does not have is reported, and nothing is written.
 
 ### 8.6 The runtime
 
-`runtime/` is a small JavaScript module with no dependency and no mention of any game. It holds two computational cores that answer the same messages, described in [README_core_interface.md](README_core_interface.md): the LM core, which runs a flat model, and the lookup core, which answers from a table. A game imports `runtime/index.js`.
+`runtime/` holds two small JavaScript packages with no dependency and no mention of any game, each with its own version, copied into a game separately.
+
+- `runtime/sim`, lm-sim: two computational cores that answer the same messages of the sim contract, described in [README_core_interface.md](README_core_interface.md): the LM core, which runs a flat model, and the lookup core, which answers from a table. A game imports `runtime/sim/index.js`.
+- `runtime/opt`, lm-opt: the deciders of the opt contract, described in [README_opt_interface.md](README_opt_interface.md). A game that makes no decisions does not copy it.
 
 ```
 python plugins/game_bridge/backend.py export lmcore <system file> --models ... --out out     the flat model and the bridge description as JSON
 python plugins/game_bridge/tools/build_lookup.mjs ...                                         a table for the lookup core
-python plugins/game_bridge/tools/vendor.py copy <folder in the game>                          the runtime, with a version stamp
+python plugins/game_bridge/tools/vendor.py copy sim <folder in the game>                      the sim runtime, with a version stamp
+python plugins/game_bridge/tools/vendor.py copy opt <folder in the game>                      the opt runtime, with a version stamp
 python plugins/game_bridge/tools/vendor.py check <folder in the game>                         fails if the copy was changed
 ```
 
@@ -204,9 +212,12 @@ python plugins/game_bridge/backend.py check   --models ../life-matters-models/mo
 python plugins/game_bridge/backend.py compose library/systems/diabetes_care.system.yaml --models ../life-matters-models/models --out out
 python plugins/game_bridge/backend.py export care library/systems/diabetes_care.system.yaml --models ... --recipe plugins/care_export/recipes/diabetes.yaml --out out
 python plugins/game_bridge/backend.py export tp   library/systems/diabetes_care.system.yaml --models ... --instance traveler --step-days 0.25 --era some_era.lm.yaml --out out
+python plugins/game_bridge/backend.py pack    library/systems/diabetes_care.system.yaml --models ...     a sim pack in the pack store
+python plugins/game_bridge/backend.py pack    library/opt/glycemic_activity.opt.yaml --models ...       an opt pack in the pack store
+python plugins/game_bridge/backend.py install care_for_you --models ...                                  the packs of every slot of a target, the runtimes and the post step
 ```
 
-As a plugin of the Reference Engine it answers `concepts`, `systems`, `compose` and `export` at `POST /api/plugins/game_bridge/<name>`.
+As a plugin of the Reference Engine it answers `concepts`, `systems`, `compose`, `describe`, `trial`, `export`, `pack`, `packs`, `targets`, `save_target`, `install`, `download` and `upload` at `POST /api/plugins/game_bridge/<name>`, and its page is the Export view of the workbench.
 
 ## 10. How faithful it is
 
@@ -236,3 +247,59 @@ The parity groups need the models repository (`LM_MODELS_PATH` or a sibling fold
 - A cycle between members is refused, although a real feedback loop could be modelled with one step of lag. That is not built.
 - Teleporter has neither the LM time symbols (`t`, `HOUR` and so on) nor per-equation step units, so an expression that reads them is reported.
 - Composition keeps the sources' flaws. Ratings and the review status of the least reliable member are carried, so a composed system never looks better than its parts.
+
+## 12. Packs and the export page
+
+### 12.1 A pack
+
+A pack is made from one system file, a sim pack, or one opt file in `library/opt`, an opt pack. Its id is the id of the source and its `version`, `diabetes_care@1`; a system or opt file raises its `version` when its content changes. The folder holds:
+
+| File | Content |
+|------|---------|
+| `pack.json` | The head, below. Both kinds |
+| `model.json`, `bridge.json` | The flat model and the concept description. Sim packs |
+| `opt.json` | The decider and its configuration. Opt packs |
+| `report.yaml` | Members, choices, wires, warnings. Both kinds |
+| `README.md` | One page written from the head |
+
+| Field of pack.json | Meaning |
+|--------------------|---------|
+| `pack_id`, `kind`, `signature`, `purpose` | Identity. Two packs with the same signature can stand in for each other |
+| `system`, `system_version` or `opt`, `opt_version` | The source |
+| `readouts`, `rates`, `context`, `step_minutes` | What a sim pack answers |
+| `handles` | For every handle its mode, the variables it feeds, and the unit and the declared value of the first of them, the reference. A game converts its own units with them |
+| `versions` | The runtime package, its version, the contract and, for a sim pack, the vocabulary. A game refuses a pack of another contract |
+| `sources` | Path and sha256 of the system or opt file and of every member model and bridge file |
+| `checks`, `status` | See 12.2 |
+| `digest` | sha256 of the content files and of the head without `built_at` and `digest`. The same sources give the same digest |
+| `built_at` | When the pack was made, outside the digest |
+
+### 12.2 The checks
+
+A sim pack is checked before it is written. A failed check writes nothing.
+
+1. compose: the models are chosen and wired, section 5.
+2. runs: the pack runs on the JavaScript core of `runtime/sim` for a day, and at least thirty steps, from its default preset, and every readout stays between 0 and 1.
+3. parity: the LM Reference Engine runs the same flat model with its own plans over the same span, and every state variable of the JavaScript core agrees within a relative 1e-6. Skipped where the engine cannot be imported.
+4. anchors: acceptance scenarios of the system. No system names one yet, so this is skipped.
+
+The status is `verified` when compose, runs and parity pass, `draft` when one of them was skipped.
+
+### 12.3 The packs folder of a game
+
+A game reads one folder and nothing else of LM: pack folders side by side and `slots.json`, which names the pack of every slot.
+
+```
+<packs folder>/slots.json          {"slots_version": 1, "slots": {"body": "traveler_stay@1"}}
+<packs folder>/traveler_stay@1/    a pack
+```
+
+Installing a pack copies it into the folder, points its slot at it, and removes a pack that no slot names any more. A slot is a role in the game, such as the body or a disease, so a game swaps a pack by its slot and its code does not change.
+
+### 12.4 Targets and the export page
+
+A target is a game seen from the engine: its packs folder, its slots and the source of each, where the sim and opt runtimes go, and a post step run in the game after an install, such as a script that packs the folder for pages opened from the file system. Targets are kept in `output/packs/targets.yaml`, outside the repository, because they hold local paths. The first time, the plugin writes a target for each game it finds next to this repository.
+
+The Export view picks the target from a list at the top, so one page serves every game. Its left column shows the slots of the target, what each holds now and the state of the runtime copies, and lists the systems and deciders; the middle shows the readouts, handles, members and warnings of the selected one; the right runs it on the JavaScript core for some days, with handles written by hand, and draws the readouts. Make pack writes a pack to the store, `output/packs`. Install to target makes the pack of every slot, installs them, copies the runtimes and runs the post step, and writes the install to `output/packs/installs.jsonl`, shown at the bottom with the packs in the store. A pack is downloaded as a zip and uploaded from one; an upload whose content does not match its digest is refused.
+
+In SCS mode the page writes nothing: making packs into the store, saving slots, installing and uploading are refused, and Download zip makes the pack in a temporary folder.

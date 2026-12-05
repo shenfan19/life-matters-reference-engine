@@ -1,7 +1,7 @@
 // The lookup core against the LM core, on a small system whose readouts are its whole state.
 //   node plugins/game_bridge/tests/conformance/run_lookup.mjs
-import { LMCore } from '../../runtime/lm_core.js';
-import { LookupCore } from '../../runtime/lookup_core.js';
+import { LMCore } from '../../runtime/sim/lm_core.js';
+import { LookupCore } from '../../runtime/sim/lookup_core.js';
 import { buildLookupTable } from '../../tools/build_lookup.mjs';
 
 import { model, bridge, spec } from './toy_system.mjs';

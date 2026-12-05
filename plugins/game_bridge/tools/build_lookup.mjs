@@ -10,13 +10,13 @@
 //   validate         { rollouts, steps, seed }  random trajectories on which the table is compared with the LM core; the largest difference
 //                    per concept, with a margin of one and a half, becomes the tolerance of the table
 //
-// The table maps (readouts now, one step of handles) to the readouts one step later; see runtime/lookup_core.js.
+// The table maps (readouts now, one step of handles) to the readouts one step later; see runtime/sim/lookup_core.js.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { LMCore } from '../runtime/lm_core.js';
-import { LookupCore } from '../runtime/lookup_core.js';
-import { RUNTIME_VERSION } from '../runtime/version.js';
+import { LMCore } from '../runtime/sim/lm_core.js';
+import { LookupCore } from '../runtime/sim/lookup_core.js';
+import { RUNTIME_VERSION } from '../runtime/sim/version.js';
 
 const sha = obj => crypto.createHash('sha256').update(JSON.stringify(obj)).digest('hex');
 

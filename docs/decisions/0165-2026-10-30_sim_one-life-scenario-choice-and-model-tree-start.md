@@ -1,7 +1,7 @@
 # 0165 — One Life: Choosing the Scenario and Its Components, and a Model Tree That Starts Fast
 
 **Date**: 2026-10-30
-**Status**: ✅ implemented
+**Status**: ⚠️ partly withdrawn on 2026-12-04. Decisions 1 to 3 left with the One Life plugin; decisions 4 to 6 on the model tree stay in force
 
 ---
 
