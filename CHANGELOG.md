@@ -6,8 +6,12 @@ The YAML model library is outside this file's coverage; it is maintained indepen
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-05
+
 ### GUI
 
+- Saved interface state can no longer keep the GUI from opening. Every reader of the browser's saved state checks its shape: a model session the simulation cannot restore is dropped and the model starts from its file, fields of the wrong type fall back to their defaults, and a finished optimization no longer writes a session that holds only its result. A load that does not settle within three seconds is noticed by the next one, which sets the interface state aside and starts clean, with a notice to bring it back; an error while drawing shows a screen that offers the same reset instead of a blank page. Language and font size are never set aside. The keys and the rules are in `gui/src/core/savedState.ts`.
+- The saved model sessions are read once per page instead of on every render.
 - Visits to the online demo are counted by the shared anonymous counting service at pulse.lifematters.dev. No identifier is sent.
 
 ### Backend
@@ -17,12 +21,20 @@ The YAML model library is outside this file's coverage; it is maintained indepen
 
 ### Plugin system
 
+- Packs are the one way LM leaves the engine (ADR 0166). `backend.py pack` makes a sim pack from a system file or an opt pack from an opt file under `output/packs`: `pack.json` with the sources and their hashes, the runtime and contract versions, every handle with its unit and reference value, the checks and a digest. A sim pack is written only after it runs on the JavaScript core and agrees with the engine within a relative 1e-6. `backend.py install <target>` installs the packs of every slot of a target into the game's packs folder with `slots.json`, copies the runtimes and runs the target's post step.
+- The game bridge plugin has a page, Export: a list to pick the target, with its slots and runtime copies, the systems and deciders, a trial run on the JavaScript core, Make pack, Install to target, the record of installs, and download and upload of packs as zip files. In SCS mode it only downloads. New endpoints `describe`, `trial`, `pack`, `packs`, `targets`, `save_target`, `install`, `download` and `upload`.
+- The runtime of the game bridge is split into `runtime/sim`, lm-sim, the cores of the sim contract, and `runtime/opt`, lm-opt, the deciders of the new opt contract: rule, random, rollout through a forecast port, and table. `vendor.py copy sim|opt <folder>` copies one package with its own stamp. See `docs/README_opt_interface.md`.
+- The two shipped systems carry `version` and `purpose`; `library/opt/glycemic_activity.opt.yaml` is an example rollout decider.
+- The `one_life` plugin, written after 1.3.0, does not ship. ADR 0164 is withdrawn; of ADR 0165 only the decisions on the model tree stay.
+- Added the `uncertainty_analysis` plugin. It evaluates one regimen of a model under the distributions of its uncertain parameters, drawn by Monte Carlo or Latin hypercube from one seed, and reports every objective and constraint as a distribution with its quantiles and the probability that each constraint holds. Its page, Uncertainty, shows a histogram per objective and per constraint, and the regimen can be the model's startpoint, a point of its saved Pareto front or set by hand. Endpoints `parameters`, `info` and `evaluate`, at most 5000 samples a call. Its core, `uq_core`, is the interface other plugins build on.
+- Added the `robust_optimization` plugin on `uq_core`. Front robustness evaluates the saved Pareto front, or any list of regimens, on one common set of parameter draws and gives each regimen the quantiles of its objectives and the probability that it is Pareto optimal, with empirical attainment surfaces for two objectives. Robust search runs NSGA-II on an aggregate of each objective over the draws, the mean, median, a worst-case quantile or CVaR, and holds each constraint by its mean or by a chance level. Its page, Robust Pareto, draws the front at the medians with quantile whiskers, coloured by the probability of being Pareto optimal, and compares a robust front with the saved one. Endpoints `optimize` and `front_robustness`.
+- `PluginContext.fetch_model(path)` returns a fresh, validated model structure outside the model cache, for plugins that simulate a model themselves.
+- The view rail accepts the icons `BoxPlotOutlined` and `DotChartOutlined`.
 - Added the `care_export` plugin. It converts an LM disease model into a disease model for the game Care for You with a recipe file: names are prefixed, expressions are checked against the subset the game understands, the model's own daily plan becomes the day's routine, and the recipe says which game needs the disease drives and what the care actions do. The output is a model file, a condition template and an import zip. The converted model reproduces the engine on the diabetes model to 7e-6 and on the hypertension and gout model exactly, and the game's own engine reproduces the plugin's evaluator exactly.
-- Added the `one_life` plugin. It draws a birth card, lives the life on the virtual human from eighteen to death, and replays it with one choice changed under the same luck. The birth and the childhood are a lookup, and from eighteen the body model is stepped week by week on inputs set by the card, the posture of each phase and the running events. Death is one fate line drawn from the seed, so a replay differs from the life only through what was changed, and the yearly risk of death is split into named parts by reading its expressions out of the loaded model. Three packs ship, a whole life, a gold rush and a siege, the last two with fixed events and with options that carry a chance of going wrong. The data files are `plugins/one_life/data/*.yaml`, the endpoints are `catalog`, `run` and `compare`, and at most three runs go at once.
-- One Life offers a choice of scenario and components (ADR 0165). `config.yaml` lists the scenarios, the page has a dropdown, and ticking components in the model tree runs the life on a custom scenario whose file is written under `temp_one_life_custom/`. New endpoints `scenarios` and `scenario_file`; `live` and `compare` take `base` and `models`.
 
 ### Engine
 
+- The optimization problem a model's `optimization:` block describes is built in its own module, `optimizer_problem.py`: objectives, constraints, decision dimensions and bounds, the decoder from a decision vector to regimen events, the simulation window and the Monte Carlo, algorithm and solver settings. `run_optimizer` builds its search on it and gives the same results as before; other searches can use it without running the optimizer.
 - The model tree no longer reads inside a folder with more than 200 subfolders, keeps its file metadata in `output/file_tree_meta_cache.json` across restarts, and the server no longer walks the library at start to count models. The tree used to take close to a minute with tens of thousands of simulation output folders under temp_ directories.
 
 ## [1.3.0] - 2026-10-24

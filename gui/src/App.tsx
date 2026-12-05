@@ -219,7 +219,7 @@ const AUTHOR = {
   modelsRepo: 'https://github.com/shenfan19/life-matters-models',
   projectPage: 'https://shenfan19.github.io/life-matters/',
   homepage: 'https://shenfan19.github.io/',
-  version: 'v1.2.0',
+  version: 'v1.4.0',
 };
 
 // ─── Status bar ───────────────────────────────────────────────────────────────
