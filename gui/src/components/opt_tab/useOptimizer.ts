@@ -222,8 +222,10 @@ export function useOptimizer({
             // state variables above), since those setters haven't committed yet within
             // this same callback invocation.
             const targetKey = optTargetKeyRef.current;
-            if (targetKey && sd.result) {
-              const existing = modelSessionsRef.current[targetKey] || {};
+            // Only into a session the model already has: a session made of the result alone lacks the regimens
+            // and dates the restore needs. Without one, the result stays on screen and on the backend.
+            const existing = targetKey ? modelSessionsRef.current[targetKey] : undefined;
+            if (targetKey && existing && sd.result) {
               const updated = {
                 ...existing, optResult: sd.result,
                 optHistory: sd.history || [], optTotalGen: totalGen,

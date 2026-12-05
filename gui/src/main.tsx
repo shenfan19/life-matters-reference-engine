@@ -4,6 +4,11 @@ import { unstableSetRender } from 'antd'
 import './index.css'
 import App from './App.tsx'
 import { I18nProvider } from './core/i18n'
+import { StateErrorBoundary } from './core/StateErrorBoundary'
+import { guardBoot } from './core/savedState'
+
+// Before anything reads the saved interface state: if the last load hung or crashed, start clean.
+guardBoot()
 
 // antd 5 draws message, notification and Modal.confirm through the legacy render call, which React 19 removed,
 // so without this they are never drawn. This is what @ant-design/v5-patch-for-react-19 does.
@@ -23,7 +28,9 @@ unstableSetRender((node, container) => {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <I18nProvider section="engine">
-      <App />
+      <StateErrorBoundary>
+        <App />
+      </StateErrorBoundary>
     </I18nProvider>
   </StrictMode>,
 )

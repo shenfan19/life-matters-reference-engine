@@ -560,5 +560,14 @@
   "sim.opt.badge.rows": "{n} 行",
   "sim.opt.badge.logs": "{n} 條",
   "sim.import.default_label": "導入 {n}",
-  "sim.opt.ref_detected_content": "模型包含推薦解（{n} 個決策變量），是否將其預填為當前輸入方案？"
+  "sim.opt.ref_detected_content": "模型包含推薦解（{n} 個決策變量），是否將其預填為當前輸入方案？",
+
+  "saved_state.error_title": "介面沒能正常開啟",
+  "saved_state.error_body": "常見原因是瀏覽器裡保存的介面狀態出了問題，例如上次選中的模型、展開的目錄、各模型的方案與最佳化結果。可以先把這些狀態擱置起來重新開啟，開啟後還能選擇找回。磁碟上的模型檔案不受影響。",
+  "saved_state.reset": "擱置保存的狀態後重新開啟",
+  "saved_state.reload": "重新載入",
+  "saved_state.notice_title": "已擱置上次保存的介面狀態",
+  "saved_state.notice_body": "上次開啟時介面沒有正常載入完，或者你選擇了擱置狀態，所以這次從乾淨的介面開始。上次選中的模型、展開的目錄、各模型的方案與最佳化結果都還留著，可以找回；如果找回後又打不開，就不要找回。",
+  "saved_state.restore": "找回並重新載入",
+  "saved_state.discard": "不要了"
 }

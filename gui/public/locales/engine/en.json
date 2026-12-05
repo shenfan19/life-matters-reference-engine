@@ -562,5 +562,14 @@
   "sim.opt.badge.rows": "{n} rows",
   "sim.opt.badge.logs": "{n} entries",
   "sim.import.default_label": "Import {n}",
-  "sim.opt.ref_detected_content": "Model contains reference solution ({n} decision variables). Pre-fill as current input?"
+  "sim.opt.ref_detected_content": "Model contains reference solution ({n} decision variables). Pre-fill as current input?",
+
+  "saved_state.error_title": "The interface could not open",
+  "saved_state.error_body": "The usual cause is interface state saved in this browser: the last selected model, the open folders, the regimens and optimization results of each model. Set that state aside and open again; you can bring it back afterwards. Model files on disk are not touched.",
+  "saved_state.reset": "Set saved state aside and open again",
+  "saved_state.reload": "Reload",
+  "saved_state.notice_title": "The saved interface state was set aside",
+  "saved_state.notice_body": "The last load did not finish, or you chose to set the state aside, so this one starts clean. The last selected model, the open folders and the regimens and optimization results of each model are kept and can be brought back. If the interface fails again after that, leave them aside.",
+  "saved_state.restore": "Bring back and reload",
+  "saved_state.discard": "Discard"
 }

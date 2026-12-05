@@ -5,14 +5,55 @@
 //
 // Exposes: persistSession, clearSession, getSession
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
+import { readJsonObject } from '../../core/savedState';
 import type { ModelSession } from '../../types';
 import { PLAN_COLORS } from './simUtils';
 
 const MODEL_SESSION_KEY = 'lm_model_sessions';
 
+const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isPos = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+const SESSION_STRINGS = ['activePlanId', 'simStartDate', 'simEndDate', 'stepUnit'] as const;
+
+// A saved session as the restore code can use it, or null when it cannot be used. The fields the simulation
+// restores without a fallback (plans, events, dates, step) must be there and well formed, else the model starts
+// from its file as on a first visit. Optional fields of the wrong type are removed, so their file default applies.
+export function normalizeSession(raw: unknown): ModelSession | null {
+  if (!isObj(raw)) return null;
+  const s: Record<string, any> = { ...raw };
+  const events = (v: unknown) => (Array.isArray(v) ? v.filter(isObj) : null);
+  s.inputEvents = events(s.inputEvents);
+  if (!s.inputEvents) return null;
+  if (!Array.isArray(s.plans)) return null;
+  s.plans = s.plans.filter(isObj).map(p => ({ ...p, inputEvents: events(p.inputEvents) ?? [] }));
+  if (!s.plans.length) return null;
+  if (SESSION_STRINGS.some(k => typeof s[k] !== 'string')) return null;
+  if (!isPos(s.stepValue)) return null;
+  s.optInputEvents = events(s.optInputEvents) ?? [];
+  s.objectives = Array.isArray(s.objectives) ? s.objectives.filter(isObj) : [];
+  s.constraints = Array.isArray(s.constraints) ? s.constraints.filter(isObj) : [];
+  if (typeof s.optAlgo !== 'string') s.optAlgo = 'NSGA-II';
+  if (!isPos(s.optPop)) s.optPop = 50;
+  if (!isPos(s.optGen)) s.optGen = 80;
+  for (const k of ['optStepValue', 'simRuns', 'optMcRuns', 'optSeed', 'optTotalGen', 'optElapsed']) if (k in s && !isPos(s[k]) && s[k] !== 0) delete s[k];
+  for (const k of ['mcSeed', 'optMcSeed']) if (k in s && s[k] !== null && typeof s[k] !== 'number') delete s[k];
+  for (const k of ['optStepUnit', 'optMethod', 'regroupXKey', 'regroupYKey', 'regroupGroupKey']) if (k in s && typeof s[k] !== 'string') delete s[k];
+  for (const k of ['optHistory', 'optLogs']) if (k in s && !Array.isArray(s[k])) delete s[k];
+  if (s.optResult != null && !isObj(s.optResult)) s.optResult = null;
+  return s as ModelSession;
+}
+
 export const readMS = (): Record<string, ModelSession> => {
-  try { return JSON.parse(localStorage.getItem(MODEL_SESSION_KEY) || '{}'); } catch { return {}; }
+  let all: unknown;
+  try { all = JSON.parse(localStorage.getItem(MODEL_SESSION_KEY) || '{}'); } catch { return {}; }
+  if (!isObj(all)) return {};
+  const out: Record<string, ModelSession> = {};
+  for (const [key, raw] of Object.entries(all)) {
+    const s = normalizeSession(raw);
+    if (s) out[key] = s;
+  }
+  return out;
 };
 
 export const writeMS = (sessions: Record<string, ModelSession>): void => {
@@ -25,8 +66,8 @@ export function initModelSessions(): Record<string, ModelSession> {
 
   // Migrate legacy sim_persist → per-model session
   try {
-    const sp = JSON.parse(localStorage.getItem('sim_persist') || 'null');
-    if (sp?.selectedKey && sp.inputEvents?.length && !sessions[sp.selectedKey]) {
+    const sp = readJsonObject('sim_persist');
+    if (typeof sp?.selectedKey === 'string' && Array.isArray(sp.inputEvents) && sp.inputEvents.length && !sessions[sp.selectedKey]) {
       sessions[sp.selectedKey] = {
         inputEvents: sp.inputEvents,
         optInputEvents: [],
@@ -64,7 +105,9 @@ export function initModelSessions(): Record<string, ModelSession> {
 }
 
 export function useSession() {
-  const modelSessionsRef = useRef<Record<string, ModelSession>>(initModelSessions());
+  // Read once: useRef(initModelSessions()) would parse every session again on each render.
+  const [initialSessions] = useState(initModelSessions);
+  const modelSessionsRef = useRef<Record<string, ModelSession>>(initialSessions);
   // Guards against overwriting a restored session with stale initial-state values
   // before the model has finished loading.
   const sessionReadyRef = useRef(false);

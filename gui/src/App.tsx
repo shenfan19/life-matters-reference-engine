@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import type { CSSProperties } from 'react';
-import { ConfigProvider, App as AntdApp, theme, Popover, Tooltip } from 'antd';
+import { ConfigProvider, App as AntdApp, theme, Popover, Tooltip, Button } from 'antd';
+import { readJsonObject, isStringArray, takeSetAsideNotice, discardSetAsideState, restoreSetAsideState } from './core/savedState';
 import {
   SunOutlined, MoonOutlined,
   LoadingOutlined,
@@ -283,11 +284,37 @@ function StatusBar({ backendStatus, model, isSimulating, simProgress, c, t }: {
   );
 }
 
+// ─── Saved state set aside ────────────────────────────────────────────────────
+// Told once after the interface state was set aside (savedState.ts): the user can bring it back or let it go.
+function SetAsideNotice() {
+  const { t, isLoaded } = useI18n();
+  const { notification } = AntdApp.useApp();
+  useEffect(() => {
+    if (!isLoaded || !takeSetAsideNotice()) return;
+    const key = 'saved-state-set-aside';
+    notification.warning({
+      key, duration: 0, message: t('saved_state.notice_title'), description: t('saved_state.notice_body'),
+      actions: (
+        <span style={{ display: 'flex', gap: 8 }}>
+          <Button size="small" onClick={() => { discardSetAsideState(); notification.destroy(key); }}>{t('saved_state.discard')}</Button>
+          <Button size="small" type="primary" onClick={() => { restoreSetAsideState(); location.reload(); }}>{t('saved_state.restore')}</Button>
+        </span>
+      ),
+    });
+  }, [isLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
 // ─── App ──────────────────────────────────────────────────────────────────────
 const SIM_PREFS_KEY = 'sim_prefs';
 const LM_FONT_KEY   = 'lm_font_size';   // shared with game
 function readPrefs(): Record<string, any> {
-  try { return JSON.parse(localStorage.getItem(SIM_PREFS_KEY) ?? '{}'); } catch { return {}; }
+  const p = readJsonObject(SIM_PREFS_KEY) || {};
+  if ('expandedKeys' in p && !isStringArray(p.expandedKeys)) delete p.expandedKeys;
+  if (p.simMode !== 'sim' && p.simMode !== 'opt') delete p.simMode;
+  if (typeof p.isDarkMode !== 'boolean') delete p.isDarkMode;
+  if (!(Number(p.fontSize) > 0)) delete p.fontSize;
+  return p;
 }
 
 function App() {
@@ -381,6 +408,7 @@ function App() {
   return (
     <ConfigProvider theme={academicTheme}>
     <AntdApp>
+      <SetAsideNotice />
       <div style={{
         display: 'flex', flexDirection: 'column', height: '100vh',
         backgroundColor: c.bg, color: c.text,

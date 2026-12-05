@@ -1,7 +1,7 @@
 // useCorePersistedUI.ts: what the core keeps in the browser: the model tree on load, the model that was
 // open last, the layout. What a module keeps (its results, its slice of the session of a model) is in the module.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { DataNode, ModelFile } from '../../types';
 import { readSP, writeSP } from '../sim_tab/simUtils';
@@ -31,7 +31,8 @@ export function useCorePersistedUI({
     if (storyTree.length === 0) loadFileTree();
   }, []);
 
-  const initialSelectedKey = useRef<string | null>(getInitialRoute()?.key ?? readSP()?.selectedKey ?? null);
+  const [firstKey] = useState<string | null>(() => getInitialRoute()?.key ?? readSP()?.selectedKey ?? null);
+  const initialSelectedKey = useRef<string | null>(firstKey);
   useEffect(() => {
     if (storyTree.length === 0) return;
     // Restore previously selected model

@@ -560,5 +560,14 @@
   "sim.opt.badge.rows": "{n} lignes",
   "sim.opt.badge.logs": "{n} entrées",
   "sim.import.default_label": "Import {n}",
-  "sim.opt.ref_detected_content": "Le modèle contient une solution de référence ({n} variables de décision). Pré-remplir comme plan d'entrée actuel ?"
+  "sim.opt.ref_detected_content": "Le modèle contient une solution de référence ({n} variables de décision). Pré-remplir comme plan d'entrée actuel ?",
+
+  "saved_state.error_title": "L'interface n'a pas pu s'ouvrir",
+  "saved_state.error_body": "La cause habituelle est l'état de l'interface enregistré dans ce navigateur : le dernier modèle choisi, les dossiers ouverts, les régimes et résultats d'optimisation de chaque modèle. Mettez cet état de côté et rouvrez ; vous pourrez le récupérer ensuite. Les fichiers de modèle sur le disque ne sont pas touchés.",
+  "saved_state.reset": "Mettre l'état de côté et rouvrir",
+  "saved_state.reload": "Recharger",
+  "saved_state.notice_title": "L'état enregistré de l'interface a été mis de côté",
+  "saved_state.notice_body": "Le dernier chargement n'a pas abouti, ou vous avez choisi de mettre l'état de côté, donc celui-ci repart à neuf. Le dernier modèle choisi, les dossiers ouverts, les régimes et résultats d'optimisation de chaque modèle sont conservés et peuvent être récupérés. Si l'interface échoue de nouveau ensuite, laissez-les de côté.",
+  "saved_state.restore": "Récupérer et recharger",
+  "saved_state.discard": "Abandonner"
 }

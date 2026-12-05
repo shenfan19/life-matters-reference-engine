@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import type { InputEvent } from '../../types';
+import { readJsonObject, isStringArray } from '../../core/savedState';
 
 export const PLAN_COLORS = ['#e53935', '#1e88e5', '#ff7043', '#7b1fa2', '#0097a7', '#558b2f'];
 
@@ -257,6 +258,25 @@ export function useResize(initial: number, min = 150, max = 700, direction: 'rig
 export const API_BASE = '/api';
 
 const SIM_PERSIST_KEY = 'sim_persist';
-export const readSP = (): any => { try { return JSON.parse(localStorage.getItem(SIM_PERSIST_KEY) || 'null'); } catch { return null; } };
+// The saved layout and last run, with every field the readers use in the type they expect; a field of another type
+// is dropped so its default applies (savedState.ts).
+export const readSP = (): any => {
+  const sp = readJsonObject(SIM_PERSIST_KEY);
+  if (!sp) return null;
+  const drop = (k: string, ok: (v: any) => boolean) => { if (k in sp && !ok(sp[k])) delete sp[k]; };
+  const isObj = (v: any) => !!v && typeof v === 'object' && !Array.isArray(v);
+  drop('selectedKey', v => v === null || typeof v === 'string');
+  drop('mode', v => v === 'sim' || v === 'opt');
+  drop('expandedKeys', isStringArray);
+  drop('openSections', isStringArray);
+  drop('sectionWeights', isObj);
+  drop('inputEvents', v => Array.isArray(v) && v.every(isObj));
+  drop('regimens', v => Array.isArray(v) && v.every(isObj));
+  drop('simulationData', Array.isArray);
+  drop('dataPerRun', v => Array.isArray(v) && v.every(Array.isArray));
+  for (const k of ['status', 'sessionId']) drop(k, v => typeof v === 'string');
+  for (const k of ['currentStep', 'progress', 'totalSteps', 'sessionSeed']) drop(k, v => typeof v === 'number' && Number.isFinite(v));
+  return sp;
+};
 export const writeSP = (data: object): void => { try { localStorage.setItem(SIM_PERSIST_KEY, JSON.stringify(data)); } catch {} };
 

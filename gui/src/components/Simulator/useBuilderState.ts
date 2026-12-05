@@ -52,7 +52,11 @@ export function useBuilderState({
   onSessionReset, importFileRef, builderUploadRef, t,
 }: UseBuilderStateParams) {
   const [sessionModels, setSessionModels] = useState<ModelFile[]>(() => {
-    try { return JSON.parse(localStorage.getItem(SESSION_KEY) || '[]'); } catch { return []; }
+    try {
+      const v = JSON.parse(localStorage.getItem(SESSION_KEY) || '[]');
+      // Only entries shaped like a model file: a stray value would break the tree built from them.
+      return Array.isArray(v) ? v.filter(m => m && typeof m === 'object' && typeof m.key === 'string' && typeof m.path === 'string') : [];
+    } catch { return []; }
   });
   const saveSession = (models: ModelFile[]) => {
     try { localStorage.setItem(SESSION_KEY, JSON.stringify(models)); } catch {}

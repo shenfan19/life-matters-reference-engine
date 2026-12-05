@@ -562,5 +562,14 @@
   "sim.opt.badge.rows": "{n} 行",
   "sim.opt.badge.logs": "{n} 条",
   "sim.import.default_label": "导入 {n}",
-  "sim.opt.ref_detected_content": "模型包含推荐解（{n} 个决策变量），是否将其预填为当前输入方案？"
+  "sim.opt.ref_detected_content": "模型包含推荐解（{n} 个决策变量），是否将其预填为当前输入方案？",
+
+  "saved_state.error_title": "界面没能正常打开",
+  "saved_state.error_body": "常见原因是浏览器里保存的界面状态出了问题，比如上次选中的模型、展开的目录、各模型的方案与优化结果。可以先把这些状态搁置起来重新打开，打开后还能选择找回。磁盘上的模型文件不受影响。",
+  "saved_state.reset": "搁置保存的状态后重新打开",
+  "saved_state.reload": "重新加载",
+  "saved_state.notice_title": "已搁置上次保存的界面状态",
+  "saved_state.notice_body": "上次打开时界面没有正常加载完，或者你选择了搁置状态，所以这次从干净的界面开始。上次选中的模型、展开的目录、各模型的方案与优化结果都还留着，可以找回；如果找回后又打不开，就不要找回。",
+  "saved_state.restore": "找回并重新加载",
+  "saved_state.discard": "不要了"
 }
