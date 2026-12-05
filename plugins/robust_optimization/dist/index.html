@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robust Pareto</title>
+<link rel="stylesheet" href="../../uncertainty_analysis/bundle/uq_page.css">
+<style>
+  #chart-wrap { position: relative; }
+  svg#chart .gridline { stroke: var(--grid); }
+  svg#chart .axisline { stroke: var(--border); }
+  svg#chart .tick { fill: var(--mute); font-size: 11px; }
+  svg#chart .axis-title { fill: var(--text); font-size: 12px; }
+  svg#chart .whisker { stroke: var(--mute); stroke-width: 1.2; }
+  svg#chart .pt { stroke: var(--bg); stroke-width: 2; cursor: pointer; }
+  svg#chart .pt.sel { stroke: var(--text); stroke-width: 2.5; }
+  svg#chart .att { fill: none; stroke: var(--text); stroke-width: 2; }
+  svg#chart .att.edge { stroke-dasharray: 5 4; stroke-width: 1.5; opacity: 0.7; }
+  svg#chart .att-label { fill: var(--mute); font-size: 11px; }
+  #tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; font-size: 12px; display: none; max-width: 320px; line-height: 1.5; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; font-size: 12px; color: var(--mute); margin: 6px 0 10px; }
+  .legend svg { vertical-align: middle; }
+  .ramp { display: inline-block; width: 90px; height: 10px; border-radius: 5px; vertical-align: middle; margin: 0 4px; }
+  .tabs { display: flex; gap: 4px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+  .row .name { flex: 1 1 100%; overflow-wrap: anywhere; }
+  .summary { margin: 0 0 6px; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <span id="title"></span>
+  <span id="model"></span>
+  <span class="tabs"><button id="t-front"></button><button id="t-search"></button></span>
+  <label><span id="l-design"></span><select id="design"><option value="lhs">LHS</option><option value="mc">MC</option></select></label>
+  <label><span id="l-seed"></span><input type="number" id="seed" value="0" style="width:60px"></label>
+  <span id="status"></span>
+</div>
+<div id="main">
+  <div id="side"></div>
+  <div id="content"><div id="msg"></div></div>
+</div>
+<script src="../../uncertainty_analysis/bundle/uq_page.js"></script>
+<script>
+(() => {
+  const { el, svg, short, fmt, pct, api, timer, dimText } = UQ;
+  const TEXT = {
+    en: {
+      title: 'Robust Pareto', front: 'Front robustness', search: 'Robust search', design: 'Design', seed: 'Seed',
+      none: 'Select a model in the tree. It needs an optimization block, and uncertain parameters written as distributions such as normal(μ, σ).',
+      loading: 'Reading the model', noOpt: 'This model cannot be analysed here:\n', noParams: 'No parameter of this model has a distribution, so there is nothing uncertain: every sample gives the same result and every probability is 0 or 1.',
+      params: 'Uncertain parameters',
+      frontIntro: 'Re-runs the regimens of a front on one set of parameter samples, the same samples for every regimen, and shows how often each one stays Pareto-optimal.',
+      sources: 'Regimens to compare', saved: 'Saved front of the model', robust: 'Front of the robust search', samples: 'Samples',
+      analyze: 'Analyse', noSaved: 'The model has no saved front. Run the optimizer once and save, or run a robust search first.',
+      searchIntro: 'NSGA-II on a robust objective: every candidate is run on the same samples and each objective is reduced over them by the rule chosen below.',
+      agg: { mean: 'mean', median: 'median', worst: 'worst share', cvar: 'mean of worst share' },
+      aggNote: 'worst share q: the value reached or bettered in all but the worst q of the samples. Mean of worst share: the average over that worst q.',
+      chance: 'hold in at least', chanceOff: 'by its mean', ofSamples: 'of samples',
+      pop: 'Population', gen: 'Generations', cost: 'simulations', runSearch: 'Run search',
+      searchDone: 'Search found', points: 'regimens', compare: 'Compare with the saved front',
+      running: 'Running', done: 'Done in', fail: 'Failed: ',
+      readHow: 'Each mark is one regimen at its median outcome, whiskers from 10% to 90% of the samples. Color: share of samples in which the regimen is Pareto-optimal among those shown, constraints held. Lines: attainment surfaces, the outcome reached in 10%, 50% and 90% of samples by the best of the shown regimens.',
+      better: 'better', pOpt: 'P(Pareto-optimal)', pFeas: 'P(constraints hold)', src: 'Source', srcSaved: 'saved', srcRobust: 'robust',
+      summary: (n, s, k, j) => `${n} regimens × ${s} samples. Pareto-optimal in at least half of the samples: ${k}.` + (j === null ? '' : ` Constraints hold in under 90% of the samples: ${j}.`),
+      whiskers: 'Whiskers 10% to 90%', xAxis: 'x axis', yAxis: 'y axis', median: 'median', att: l => `${Math.round(l * 100)}%`,
+      obj: 'Objective', con: 'Constraint', aggUsed: 'reduced by',
+    },
+    zh: {
+      title: '稳健 Pareto', front: '前沿稳健性', search: '稳健搜索', design: '抽样', seed: '种子',
+      none: '请在左侧模型树中选择一个模型。模型需要有 optimization 块，并且有参数写成分布，例如 normal(μ, σ)。',
+      loading: '正在读取模型', noOpt: '这个模型无法在这里分析：\n', noParams: '这个模型没有哪个参数写成分布，没有不确定性：每个样本结果相同，各个概率只会是 0 或 1。',
+      params: '不确定参数',
+      frontIntro: '把一条前沿上的方案放到同一批参数样本上重跑，每个方案用的样本相同，看各方案多大比例的情形下仍然是 Pareto 最优。',
+      sources: '参与比较的方案', saved: '模型已存的前沿', robust: '稳健搜索得到的前沿', samples: '样本数',
+      analyze: '分析', noSaved: '模型没有已存的前沿。先用优化器跑一次并保存，或者先做稳健搜索。',
+      searchIntro: '在稳健目标上跑 NSGA-II：每个候选方案在同一批样本上运行，每个目标按下面选的方式在样本上汇总。',
+      agg: { mean: '均值', median: '中位数', worst: '最坏比例', cvar: '最坏比例的均值' },
+      aggNote: '最坏比例 q：除最差的 q 比例样本外都能达到的值。最坏比例的均值：最差那 q 比例样本的平均。',
+      chance: '至少满足', chanceOff: '按均值', ofSamples: '的样本',
+      pop: '种群', gen: '代数', cost: '次仿真', runSearch: '开始搜索',
+      searchDone: '搜索得到', points: '个方案', compare: '与已存前沿比较',
+      running: '正在运行', done: '用时', fail: '失败：',
+      readHow: '每个点是一个方案在样本上的中位结果，须线从 10% 到 90% 分位。颜色是该方案在多大比例的样本里，在图上这些方案之中是 Pareto 最优且满足约束。折线是经验达成面：图上方案中最好的那个在 10%、50%、90% 的样本里能达到的结果。',
+      better: '更好', pOpt: 'Pareto 最优概率', pFeas: '约束满足概率', src: '来源', srcSaved: '已存', srcRobust: '稳健',
+      summary: (n, s, k, j) => `${n} 个方案 × ${s} 个样本。至少一半样本里是 Pareto 最优的方案：${k} 个。` + (j === null ? '' : `约束满足不到 90% 样本的方案：${j} 个。`),
+      whiskers: '显示 10% 到 90% 须线', xAxis: '横轴', yAxis: '纵轴', median: '中位数', att: l => `${Math.round(l * 100)}%`,
+      obj: '目标', con: '约束', aggUsed: '汇总方式',
+    },
+  };
+  let lang = UQ.initialLang, T = TEXT[lang];
+  const $ = id => document.getElementById(id);
+  let model = null, info = null, token = 0, busy = false, tab = 'front';
+  let search = null;          // result of the robust search
+  let analysis = null;        // { r, sources, secs }
+  let axes = [0, 1], showWhiskers = true, selected = -1, sortKey = 'p', sortDesc = true;
+  // settings kept across redraws of the side panel
+  const S = { useSaved: true, useRobust: true, nFront: 200, nSearch: 30, agg: [], q: [], chance: [], alpha: [], pop: null, gen: null };
+
+  function setTexts() {
+    $('title').textContent = T.title; $('l-design').textContent = T.design; $('l-seed').textContent = T.seed;
+    $('t-front').textContent = T.front; $('t-search').textContent = T.search;
+    $('t-front').classList.toggle('on', tab === 'front'); $('t-search').classList.toggle('on', tab === 'search');
+  }
+  function message(text) { $('content').replaceChildren(el('div', { id: 'msg' }, text)); }
+  const objName = o => `${o.variable} (${o.metric || 'final'})`;
+
+  // ---------- side panel ----------
+  function numInput(value, onchange, attrs = {}) {
+    return el('input', { type: 'number', value: String(value), onchange: e => onchange(Number(e.target.value)), ...attrs });
+  }
+
+  function drawSide() {
+    const side = $('side');
+    side.replaceChildren();
+    if (!info) return;
+    side.append(el('h3', {}, T.params));
+    if (info.parameters.length) side.append(el('ul', { class: 'plist' }, info.parameters.map(p => el('li', {}, `${p.name} ~ ${p.distribution}`))));
+    else side.append(el('div', { class: 'note bad' }, T.noParams));
+    if (tab === 'front') drawFrontSide(side); else drawSearchSide(side);
+  }
+
+  function drawFrontSide(side) {
+    side.append(el('h3', {}, T.front), el('div', { class: 'note' }, T.frontIntro), el('h3', {}, T.sources));
+    const nSaved = info.saved_front.length, nRobust = search ? search.pareto_front.length : 0;
+    if (nSaved) side.append(el('label', { class: 'row' }, el('input', { type: 'checkbox', checked: S.useSaved, onchange: e => { S.useSaved = e.target.checked; } }), `${T.saved} (${nSaved})`));
+    if (nRobust) side.append(el('label', { class: 'row' }, el('input', { type: 'checkbox', checked: S.useRobust, onchange: e => { S.useRobust = e.target.checked; } }), `${T.robust} (${nRobust})`));
+    if (!nSaved && !nRobust) { side.append(el('div', { class: 'note' }, T.noSaved)); return; }
+    side.append(el('div', { class: 'row' }, T.samples, numInput(S.nFront, v => { S.nFront = v; }, { min: 1, max: 5000 })));
+    side.append(el('div', { class: 'row' }, el('button', { class: 'primary', id: 'go', disabled: busy, onclick: analyse }, T.analyze)));
+  }
+
+  function drawSearchSide(side) {
+    side.append(el('h3', {}, T.search), el('div', { class: 'note' }, T.searchIntro));
+    side.append(el('h3', {}, T.obj));
+    info.objectives.forEach((o, j) => {
+      S.agg[j] ??= 'mean'; S.q[j] ??= 0.1;
+      const q = numInput(S.q[j], v => { S.q[j] = v; }, { min: 0.01, max: 0.99, step: 0.05, style: 'width:60px' });
+      q.disabled = !['worst', 'cvar'].includes(S.agg[j]);
+      const sel = el('select', { onchange: e => { S.agg[j] = e.target.value; q.disabled = !['worst', 'cvar'].includes(S.agg[j]); } },
+        Object.keys(T.agg).map(k => el('option', { value: k }, T.agg[k])));
+      sel.value = S.agg[j];
+      side.append(el('div', { class: 'row' }, el('span', { class: 'name' }, `${o.direction === 'maximize' ? '↑' : '↓'} ${objName(o)}`), sel, 'q', q));
+    });
+    side.append(el('div', { class: 'note' }, T.aggNote));
+    if (info.constraints.length) {
+      side.append(el('h3', {}, T.con));
+      info.constraints.forEach((c, j) => {
+        S.chance[j] ??= false; S.alpha[j] ??= 0.1;
+        const share = numInput(Math.round((1 - S.alpha[j]) * 100), v => { S.alpha[j] = 1 - v / 100; }, { min: 1, max: 100, style: 'width:56px' });
+        share.disabled = !S.chance[j];
+        const box = el('input', { type: 'checkbox', checked: S.chance[j], onchange: e => { S.chance[j] = e.target.checked; share.disabled = !e.target.checked; } });
+        side.append(el('div', { class: 'row' }, el('span', { class: 'name' }, `${c.variable} ${c.condition}`),
+          el('label', {}, box, T.chance), share, '%', el('span', { class: 'mute' }, T.ofSamples)));
+      });
+    }
+    S.pop ??= info.algorithm.population_size; S.gen ??= info.algorithm.n_generations;
+    const cost = el('div', { class: 'note' });
+    const upd = () => { cost.textContent = `≈ ${(S.pop * S.gen * S.nSearch).toLocaleString()} ${T.cost}`; };
+    side.append(el('h3', {}, 'NSGA-II'),
+      el('div', { class: 'row' }, T.pop, numInput(S.pop, v => { S.pop = v; upd(); }, { min: 4, style: 'width:60px' }),
+        T.gen, numInput(S.gen, v => { S.gen = v; upd(); }, { min: 1, style: 'width:60px' })),
+      el('div', { class: 'row' }, T.samples, numInput(S.nSearch, v => { S.nSearch = v; upd(); }, { min: 1, max: 5000, style: 'width:60px' })),
+      cost, el('div', { class: 'row' }, el('button', { class: 'primary', disabled: busy, onclick: runSearch }, T.runSearch)));
+    upd();
+  }
+
+  // ---------- runs ----------
+  async function call(endpoint, inputs) {
+    busy = true; drawSide();
+    const my = token;
+    const stop = timer($('status'), T.running);
+    const r = await api('robust_optimization', endpoint, { model: model.path, design: $('design').value, seed: +$('seed').value || 0, ...inputs });
+    const secs = stop();
+    busy = false;
+    if (my !== token) return null;
+    drawSide();
+    if (!r.success) { $('status').textContent = ''; $('content').replaceChildren(el('div', { class: 'err' }, T.fail + (r.error || r.message || ''))); return null; }
+    $('status').textContent = `${T.done} ${secs.toFixed(1)} s`;
+    return { r, secs };
+  }
+
+  async function analyse() {
+    const xs = [], sources = [];
+    if (S.useSaved) info.saved_front.forEach(p => { xs.push(p.x); sources.push('saved'); });
+    if (S.useRobust && search) search.pareto_front.forEach(p => { xs.push(p.x); sources.push('robust'); });
+    if (!xs.length) return;
+    const out = await call('front_robustness', { front: xs, n_samples: S.nFront });
+    if (!out) return;
+    analysis = { r: out.r, sources };
+    selected = -1;
+    axes = defaultAxes(out.r);
+    drawAnalysis();
+  }
+
+  async function runSearch() {
+    const aggregate = info.objectives.map((_, j) => ['worst', 'cvar'].includes(S.agg[j]) ? `${S.agg[j]}:${S.q[j]}` : S.agg[j]);
+    const inputs = { n_samples: S.nSearch, aggregate, override: { algorithm: { population_size: S.pop, n_generations: S.gen } } };
+    if (info.constraints.length && S.chance.some(Boolean)) inputs.chance_alpha = info.constraints.map((_, j) => S.chance[j] ? S.alpha[j] : null);
+    const out = await call('optimize', inputs);
+    if (!out) return;
+    search = out.r;
+    search.pareto_front = search.pareto_front || [];
+    drawSearch();
+  }
+
+  // ---------- search result ----------
+  function drawSearch() {
+    if (!search) { message(T.searchIntro); return; }
+    const pf = search.pareto_front;
+    const head = el('div', { class: 'summary' }, `${T.searchDone} ${pf.length} ${T.points}. ${T.aggUsed}: ${search.robust.aggregate.join(', ')}`);
+    const btn = el('button', { class: 'primary', disabled: !pf.length, onclick: () => { tab = 'front'; S.useRobust = true; S.useSaved = true; setTexts(); drawSide(); analyse(); } }, T.compare);
+    const table = el('table', { class: 'grid' },
+      el('thead', {}, el('tr', {}, el('th', {}, '#'), info.dims.map(d => el('th', { class: 'l', title: d.label }, short(d.label))), info.objectives.map(o => el('th', {}, objName(o))))),
+      el('tbody', {}, pf.map((p, k) => el('tr', {}, el('td', {}, String(k + 1)), info.dims.map((d, i) => el('td', { class: 'l' }, dimText(d, p.x[i]))),
+        (p.f || []).map(v => el('td', {}, fmt(v)))))));
+    $('content').replaceChildren(head, el('div', { class: 'row' }, btn), table);
+  }
+
+  // ---------- analysis result ----------
+  function colorScale() {
+    const cs = getComputedStyle(document.documentElement);
+    const hex = s => { s = s.trim().replace('#', ''); return [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16)); };
+    const a = hex(cs.getPropertyValue('--seq-lo')), b = hex(cs.getPropertyValue('--seq-hi'));
+    return p => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * Math.max(0, Math.min(1, p)))).join(',')})`;
+  }
+  function niceTicks(lo, hi, n = 5) {
+    const span = hi - lo || 1, step0 = span / n, mag = 10 ** Math.floor(Math.log10(step0));
+    const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= step0) || step0;
+    const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(Number(v.toPrecision(10)));
+    return out;
+  }
+
+  function drawChart(r, sources) {
+    const objs = r.objectives, [ix, iy] = axes;
+    const W = Math.max(520, Math.min(900, $('content').clientWidth - 40)), H = 380;
+    const pad = { l: 64, r: 70, t: 14, b: 46 };
+    const cand = r.candidates;
+    const xsAll = cand.flatMap(c => showWhiskers ? [c.objectives[ix].q10, c.objectives[ix].q90] : [c.objectives[ix].q50]);
+    const ysAll = cand.flatMap(c => showWhiskers ? [c.objectives[iy].q10, c.objectives[iy].q90] : [c.objectives[iy].q50]);
+    const att = (r.attainment && new Set(axes).size === 2 && objs.length === 2) ? r.attainment : [];
+    if (showWhiskers) att.forEach(a => a.points.forEach(p => { xsAll.push(p[ix]); ysAll.push(p[iy]); }));
+    let [x0, x1] = [Math.min(...xsAll), Math.max(...xsAll)], [y0, y1] = [Math.min(...ysAll), Math.max(...ysAll)];
+    const grow = (a, b) => { const d = (b - a) || Math.abs(a) || 1; return [a - d * 0.06, b + d * 0.06]; };
+    [x0, x1] = grow(x0, x1); [y0, y1] = grow(y0, y1);
+    const X = v => pad.l + (v - x0) / (x1 - x0) * (W - pad.l - pad.r);
+    const Y = v => H - pad.b - (v - y0) / (y1 - y0) * (H - pad.t - pad.b);
+    const clampX = p => Math.max(pad.l, Math.min(W - pad.r, p)), clampY = p => Math.max(pad.t, Math.min(H - pad.b, p));
+    const root = svg('svg', { id: 'chart', width: W, height: H, viewBox: `0 0 ${W} ${H}` });
+    niceTicks(x0, x1).forEach(v => { root.append(svg('line', { class: 'gridline', x1: X(v), x2: X(v), y1: pad.t, y2: H - pad.b }), svg('text', { class: 'tick', x: X(v), y: H - pad.b + 14, 'text-anchor': 'middle' }, fmt(v))); });
+    niceTicks(y0, y1).forEach(v => { root.append(svg('line', { class: 'gridline', x1: pad.l, x2: W - pad.r, y1: Y(v), y2: Y(v) }), svg('text', { class: 'tick', x: pad.l - 6, y: Y(v) + 4, 'text-anchor': 'end' }, fmt(v))); });
+    root.append(svg('line', { class: 'axisline', x1: pad.l, x2: W - pad.r, y1: H - pad.b, y2: H - pad.b }), svg('line', { class: 'axisline', x1: pad.l, x2: pad.l, y1: pad.t, y2: H - pad.b }));
+    const dirTxt = o => o.direction === 'maximize' ? `↑ ${T.better}` : `↓ ${T.better}`;
+    root.append(svg('text', { class: 'axis-title', x: (pad.l + W - pad.r) / 2, y: H - 10, 'text-anchor': 'middle' }, `${objName(objs[ix])}  ${dirTxt(objs[ix]).replace('↑', '→').replace('↓', '←')}`));
+    root.append(svg('text', { class: 'axis-title', x: 14, y: (pad.t + H - pad.b) / 2, 'text-anchor': 'middle', transform: `rotate(-90 14 ${(pad.t + H - pad.b) / 2})` }, `${objName(objs[iy])}  ${dirTxt(objs[iy])}`));
+
+    // attainment surfaces: staircase in minimized space, extended to the worse edges
+    const sign = objs.map(o => o.direction === 'maximize' ? -1 : 1);
+    const BIG = 1e300;
+    att.forEach(a => {
+      const pts = a.points.map(p => [p[0] * sign[0], p[1] * sign[1]]).sort((u, v) => u[0] - v[0]);
+      if (!pts.length) return;
+      const verts = [[pts[0][0], BIG]];
+      pts.forEach((p, k) => { if (k) verts.push([p[0], pts[k - 1][1]]); verts.push(p); });
+      verts.push([BIG, pts[pts.length - 1][1]]);
+      const px = verts.map(([u, v]) => { const d = [u * sign[0], v * sign[1]]; return [clampX(X(d[ix])), clampY(Y(d[iy]))]; });
+      root.append(svg('path', { class: 'att' + (a.level === 0.5 ? '' : ' edge'), d: 'M' + px.map(p => p.map(n => n.toFixed(1)).join(',')).join('L') }));
+      const last = px[px.length - 2];
+      root.append(svg('text', { class: 'att-label', x: Math.min(W - pad.r + 4, last[0] + 6), y: last[1] + 4 }, T.att(a.level)));
+    });
+
+    const color = colorScale();
+    cand.forEach((c, i) => {
+      const ox = c.objectives[ix], oy = c.objectives[iy];
+      const cx = X(ox.q50), cy = Y(oy.q50);
+      if (showWhiskers) root.append(svg('line', { class: 'whisker', x1: X(ox.q10), x2: X(ox.q90), y1: cy, y2: cy }), svg('line', { class: 'whisker', x1: cx, x2: cx, y1: Y(oy.q10), y2: Y(oy.q90) }));
+      const shape = sources[i] === 'robust'
+        ? svg('path', { d: `M${cx},${cy - 7}L${cx + 7},${cy}L${cx},${cy + 7}L${cx - 7},${cy}Z` })
+        : svg('circle', { cx, cy, r: 5.5 });
+      shape.setAttribute('class', 'pt' + (i === selected ? ' sel' : ''));
+      shape.setAttribute('fill', color(c.pareto_probability));
+      // a larger invisible target than the mark
+      const hit = svg('circle', { cx, cy, r: 11, fill: 'transparent', style: 'cursor:pointer' });
+      const show = e => {
+        const tip = $('tip');
+        const lines = [`#${i + 1}  ${sources[i] === 'robust' ? T.srcRobust : T.srcSaved}`, `${T.pOpt}: ${pct(c.pareto_probability)}`];
+        if (c.feasible_probability !== undefined) lines.push(`${T.pFeas}: ${pct(c.feasible_probability)}`);
+        objs.forEach((o, j) => lines.push(`${objName(o)}: ${fmt(c.objectives[j].q50)} [${fmt(c.objectives[j].q10)}, ${fmt(c.objectives[j].q90)}]`));
+        info.dims.forEach((d, k) => lines.push(`${short(d.label, 36)} = ${dimText(d, c.x[k])}`));
+        tip.replaceChildren(...lines.map(t => el('div', {}, t)));
+        const box = $('chart-wrap').getBoundingClientRect();
+        tip.style.display = 'block';
+        tip.style.left = Math.min(box.width - 330, e.clientX - box.left + 14) + 'px';
+        tip.style.top = (e.clientY - box.top + 14) + 'px';
+      };
+      hit.addEventListener('mousemove', show);
+      hit.addEventListener('mouseleave', () => { $('tip').style.display = 'none'; });
+      hit.addEventListener('click', () => { selected = selected === i ? -1 : i; drawAnalysis(); });
+      root.append(shape, hit);
+    });
+    return root;
+  }
+
+  function legend(sources) {
+    const cs = getComputedStyle(document.documentElement);
+    const ramp = el('span', { class: 'ramp', style: `background:linear-gradient(90deg, ${cs.getPropertyValue('--seq-lo')}, ${cs.getPropertyValue('--seq-hi')})` });
+    const items = [el('span', {}, `${T.pOpt}: 0`, ramp, '1')];
+    const mk = d => { const s = svg('svg', { width: 16, height: 16 }); s.append(d); return s; };
+    if (sources.includes('saved')) items.push(el('span', {}, mk(svg('circle', { cx: 8, cy: 8, r: 5, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 })), ' ', T.saved));
+    if (sources.includes('robust')) items.push(el('span', {}, mk(svg('path', { d: 'M8,1L15,8L8,15L1,8Z', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 })), ' ', T.robust));
+    items.push(el('label', {}, el('input', { type: 'checkbox', checked: showWhiskers, onchange: e => { showWhiskers = e.target.checked; drawAnalysis(); } }), ' ', T.whiskers));
+    return el('div', { class: 'legend' }, items);
+  }
+
+  function axisPicker() {
+    const objs = analysis.r.objectives;
+    if (objs.length <= 2) return null;
+    const pick = (k, label) => {
+      const s = el('select', { onchange: e => { axes[k] = +e.target.value; drawAnalysis(); } }, objs.map((o, j) => el('option', { value: String(j) }, objName(o))));
+      s.value = String(axes[k]);
+      return el('label', {}, label, ' ', s);
+    };
+    return el('div', { class: 'row' }, pick(0, T.xAxis), pick(1, T.yAxis));
+  }
+
+  function table(r, sources) {
+    const cand = r.candidates.map((c, i) => ({ c, i }));
+    const keyOf = ({ c, i }) => sortKey === 'p' ? c.pareto_probability : sortKey === 'f' ? (c.feasible_probability ?? 1)
+      : sortKey === 'i' ? i : c.objectives[+sortKey.slice(1)].q50;
+    cand.sort((a, b) => (keyOf(a) - keyOf(b)) * (sortDesc ? -1 : 1));
+    const th = (key, label, cls) => el('th', { class: cls, onclick: () => { if (sortKey === key) sortDesc = !sortDesc; else { sortKey = key; sortDesc = key === 'p' || key === 'f'; } drawAnalysis(); } },
+      label + (sortKey === key ? (sortDesc ? ' ▼' : ' ▲') : ''));
+    const hasCon = r.candidates.some(c => c.feasible_probability !== undefined);
+    const pcell = p => el('td', {}, el('span', { class: 'pbar' }, el('i', { style: `width:${Math.round(p * 100)}%` })), pct(p));
+    return el('table', { class: 'grid' },
+      el('thead', {}, el('tr', {}, th('i', '#'), el('th', { class: 'l' }, T.src), th('p', T.pOpt), hasCon ? th('f', T.pFeas) : null,
+        r.objectives.map((o, j) => th('o' + j, `${objName(o)} ${T.median} [10%, 90%]`)), info.dims.map(d => el('th', { class: 'l', title: d.label }, short(d.label))))),
+      el('tbody', {}, cand.map(({ c, i }) => el('tr', { class: i === selected ? 'sel' : '', onclick: () => { selected = selected === i ? -1 : i; drawAnalysis(); } },
+        el('td', {}, String(i + 1)), el('td', { class: 'l' }, sources[i] === 'robust' ? T.srcRobust : T.srcSaved),
+        pcell(c.pareto_probability), hasCon ? pcell(c.feasible_probability) : null,
+        c.objectives.map(s => el('td', {}, `${fmt(s.q50)} [${fmt(s.q10)}, ${fmt(s.q90)}]`)),
+        info.dims.map((d, k) => el('td', { class: 'l' }, dimText(d, c.x[k])))))));
+  }
+
+  // The two objectives whose outcomes vary most, relative to their size, in their model order.
+  function defaultAxes(r) {
+    const n = r.objectives.length;
+    if (n <= 2) return [0, 1];
+    const spread = r.objectives.map((_, j) => {
+      const v = r.candidates.flatMap(c => [c.objectives[j].q10, c.objectives[j].q90]);
+      const lo = Math.min(...v), hi = Math.max(...v);
+      return (hi - lo) / (Math.max(Math.abs(lo), Math.abs(hi)) || 1);
+    });
+    return [...spread.keys()].sort((a, b) => spread[b] - spread[a]).slice(0, 2).sort((a, b) => a - b);
+  }
+
+  function drawAnalysis() {
+    if (!analysis) { message(T.frontIntro); return; }
+    const { r, sources } = analysis;
+    const c = r.candidates, hasCon = c.some(x => x.feasible_probability !== undefined);
+    const k = c.filter(x => x.pareto_probability >= 0.5).length;
+    const j = hasCon ? c.filter(x => x.feasible_probability < 0.9).length : null;
+    const parts = [el('div', { class: 'summary' }, T.summary(c.length, r.design.n_samples, k, j))];
+    if (r.objectives.length >= 2) {
+      const picker = axisPicker(); if (picker) parts.push(picker);
+      parts.push(legend(sources), el('div', { id: 'chart-wrap' }, drawChart(r, sources), el('div', { id: 'tip' })));
+    }
+    parts.push(el('div', { class: 'note' }, T.readHow), table(r, sources));
+    $('content').replaceChildren(...parts);
+  }
+
+  function drawContent() {
+    if (!info) return;
+    if (tab === 'front') { if (analysis) drawAnalysis(); else message(T.frontIntro); }
+    else drawSearch();
+  }
+
+  // ---------- model ----------
+  async function loadModel(m) {
+    const my = ++token;
+    model = m; info = null; search = null; analysis = null; selected = -1; axes = [0, 1];
+    Object.assign(S, { agg: [], q: [], chance: [], alpha: [], pop: null, gen: null });
+    $('model').textContent = m ? m.title || m.path : '';
+    $('side').replaceChildren(); $('status').textContent = '';
+    if (!m) { message(T.none); return; }
+    message(T.loading);
+    const r = await api('uncertainty_analysis', 'info', { model: m.path });
+    if (my !== token) return;
+    if (!r.success) { message(T.noOpt + r.error); return; }
+    info = r;
+    S.useSaved = info.saved_front.length > 0;
+    drawSide(); drawContent();
+  }
+
+  const switchTab = t => { if (busy) return; tab = t; setTexts(); drawSide(); drawContent(); };
+  $('t-front').addEventListener('click', () => switchTab('front'));
+  $('t-search').addEventListener('click', () => switchTab('search'));
+  window.addEventListener('resize', () => { if (tab === 'front' && analysis) drawAnalysis(); });
+  UQ.listen((m, l) => {
+    const langChanged = l !== lang;
+    lang = l; T = TEXT[lang]; setTexts();
+    if ((m?.path || null) !== (model?.path || null)) { loadModel(m); return; }
+    if (info) { drawSide(); drawContent(); } else if (!model) message(T.none);
+    void langChanged;
+  });
+  setTexts();
+  message(T.none);
+  UQ.ready();
+})();
+</script>
+</body>
+</html>

@@ -61,6 +61,23 @@ class PluginContext:
             raise ValueError(f"Model not found: {path}")
         return model_to_dict(model)
 
+    def fetch_model(self, path: str):
+        """Loads a fresh, validated ModelStructure by its path relative to the models directory.
+
+        For plugins that simulate the model themselves, such as evaluating it under
+        sampled parameters. The structure is never taken from or put into the model
+        cache, so the plugin may change it. Same path rules as load_model.
+        """
+        if self._loader is None:
+            raise RuntimeError("LoaderEngine not injected into PluginContext")
+        norm = path.replace(os.sep, '/')
+        if os.path.isabs(norm) or norm.startswith('/') or '..' in norm.split('/'):
+            raise ValueError(f"Model path must be relative to models/: {path}")
+        model = self._loader.fetch(norm, use_cache=False)
+        if model is None:
+            raise ValueError(self._loader.last_error or f"Model not found: {path}")
+        return model
+
     # ── active sim call (optional, for plugins that need a fresh run) ─────────
 
     def run_simulation(

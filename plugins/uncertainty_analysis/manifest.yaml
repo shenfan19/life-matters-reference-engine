@@ -1,0 +1,18 @@
+id: uncertainty_analysis
+name: Uncertainty Analysis
+version: '0.1.0'
+contract_version: 2
+description: Evaluates one regimen of a model under the distributions of its uncertain parameters, on a fixed sample design (Monte Carlo or Latin hypercube), and reports the distribution of every objective and the probability that every constraint holds. Its Python core, uq_core, is the interface other plugins use to sample, evaluate and summarize under uncertainty.
+author: LM Team
+
+backend:
+  entry: backend.py
+  class: UncertaintyAnalysis
+
+ui:
+  type: bundle
+  root: dist
+  entry: index.html
+  title: Uncertainty
+  icon: BoxPlotOutlined
+  order: 40

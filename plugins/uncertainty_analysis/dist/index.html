@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uncertainty</title>
+<link rel="stylesheet" href="uq_page.css">
+</head>
+<body>
+<div id="bar">
+  <span id="title"></span>
+  <span id="model"></span>
+  <label><span id="l-n"></span><input type="number" id="n" min="1" max="5000" value="200"></label>
+  <label><span id="l-design"></span><select id="design"><option value="lhs">LHS</option><option value="mc">MC</option></select></label>
+  <label><span id="l-seed"></span><input type="number" id="seed" value="0" style="width:60px"></label>
+  <button id="run" class="primary" disabled></button>
+  <span id="status"></span>
+</div>
+<div id="main">
+  <div id="side"></div>
+  <div id="content"><div id="msg"></div></div>
+</div>
+<script src="uq_page.js"></script>
+<script>
+(() => {
+  const { el, fmt, pct, api, timer, dimsForm, histogram } = UQ;
+  const TEXT = {
+    en: {
+      title: 'Uncertainty', n: 'Samples', design: 'Design', seed: 'Seed', run: 'Run',
+      none: 'Select a model in the tree. It needs an optimization block: the objectives, constraints and regimen to vary are read from it.',
+      loading: 'Reading the model', noOpt: 'This model cannot be analysed here:\n', running: 'Running',
+      params: 'Uncertain parameters', noParams: 'No parameter of this model has a distribution such as normal(μ, σ), so every run gives the same result. Write a distribution into a parameter value to analyse it.',
+      regimen: 'Regimen', start: 'Startpoint', saved: 'Saved front point', pick: 'choose…',
+      intro: 'Set a regimen on the left and press Run. The model is simulated once per sample of the uncertain parameters, all samples from one seed, and every objective and constraint is shown as a distribution.',
+      obj: 'Objective', con: 'Constraint', holds: 'of the runs satisfy it', violation: 'Amount by which the constraint is exceeded; bars right of the red line are violations.',
+      mean: 'mean', std: 'sd', q05: '5%', q50: 'median', q95: '95%', min: 'min', max: 'max',
+      band: 'shaded: 5% to 95%', done: 'Done in', runs: 'runs', fail: 'Failed: ',
+      dirMax: 'maximize', dirMin: 'minimize', design_mc: 'MC: independent draws', design_lhs: 'LHS: Latin hypercube, each probability stratum used once',
+    },
+    zh: {
+      title: '不确定性分析', n: '样本数', design: '抽样', seed: '种子', run: '运行',
+      none: '请在左侧模型树中选择一个模型。模型需要有 optimization 块，目标、约束和可调的方案都从那里读取。',
+      loading: '正在读取模型', noOpt: '这个模型无法在这里分析：\n', running: '正在运行',
+      params: '不确定参数', noParams: '这个模型没有哪个参数写成分布，例如 normal(μ, σ)，所以每次运行结果相同。把参数取值写成分布后再来分析。',
+      regimen: '方案', start: '起始方案', saved: '已存前沿方案', pick: '选择…',
+      intro: '在左边设好方案后点运行。不确定参数按同一个种子抽样，每个样本仿真一次，每个目标和约束都画成分布。',
+      obj: '目标', con: '约束', holds: '的样本满足', violation: '约束超出的量，红线右侧的柱是违反约束的样本。',
+      mean: '均值', std: '标准差', q05: '5%', q50: '中位数', q95: '95%', min: '最小', max: '最大',
+      band: '阴影：5% 到 95%', done: '用时', runs: '次运行', fail: '失败：',
+      dirMax: '越大越好', dirMin: '越小越好', design_mc: 'MC：独立抽样', design_lhs: 'LHS：拉丁超立方，每个概率分层用一次',
+    },
+  };
+  let lang = UQ.initialLang, T = TEXT[lang];
+  const $ = id => document.getElementById(id);
+  let model = null, info = null, form = null, last = null, token = 0, busy = false;
+
+  function setTexts() {
+    $('title').textContent = T.title; $('l-n').textContent = T.n; $('l-design').textContent = T.design;
+    $('l-seed').textContent = T.seed; $('run').textContent = T.run;
+    $('design').title = $('design').value === 'mc' ? T.design_mc : T.design_lhs;
+  }
+  function message(text) { $('content').replaceChildren(el('div', { id: 'msg' }, text)); }
+
+  function drawSide() {
+    const side = $('side');
+    side.replaceChildren();
+    if (!info) return;
+    side.append(el('h3', {}, T.params));
+    if (info.parameters.length) side.append(el('ul', { class: 'plist' }, info.parameters.map(p => el('li', {}, `${p.name} ~ ${p.distribution}`))));
+    else side.append(el('div', { class: 'note' }, T.noParams));
+    side.append(el('h3', {}, T.regimen));
+    const keep = form ? form.get() : info.default_x;
+    form = dimsForm(info.dims, keep);
+    const buttons = el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px' },
+      el('button', { onclick: () => form.set(info.default_x) }, T.start));
+    if (info.saved_front.length) {
+      const sel = el('select', { onchange: e => { const p = info.saved_front[+e.target.value]; if (p) form.set(p.x); } },
+        el('option', { value: '' }, `${T.saved}: ${T.pick}`),
+        info.saved_front.map((p, k) => el('option', { value: String(k) }, `#${k + 1}  ${p.f.map(fmt).join(' / ')}`)));
+      buttons.append(sel);
+    }
+    side.append(buttons, form.node);
+  }
+
+  function statsTable(s) {
+    const keys = ['mean', 'std', 'q05', 'q50', 'q95', 'min', 'max'];
+    return el('table', { class: 'stats' }, el('tr', {}, keys.map(k => el('th', {}, T[k]))), el('tr', {}, keys.map(k => el('td', {}, fmt(s[k])))));
+  }
+
+  function drawResult(r, seconds) {
+    const cards = el('div', { class: 'cards' });
+    r.objectives.forEach(o => {
+      const s = o.summary;
+      cards.append(el('div', { class: 'card' },
+        el('h4', {}, `${T.obj}: ${o.variable} (${o.metric}), ${o.direction === 'maximize' ? T.dirMax : T.dirMin}`),
+        histogram(o.values, { band: [s.q05, s.q95], marks: [{ v: s.q50, label: T.q50 }, { v: s.mean, cls: 'mean', label: T.mean }] }),
+        el('div', { class: 'note' }, T.band), statsTable(s)));
+    });
+    r.constraints.forEach(c => {
+      const p = c.satisfaction_probability;
+      cards.append(el('div', { class: 'card' },
+        el('h4', {}, `${T.con}: ${c.variable} ${c.condition}`),
+        el('div', {}, el('span', { class: 'big' }, pct(p)), ' ', el('span', { class: 'mute' }, T.holds)),
+        histogram(c.values, { marks: [{ v: 0, cls: 'zero', label: '' }], isBad: v => v > 0 }),
+        el('div', { class: 'note' }, T.violation), statsTable(c.violation_summary)));
+    });
+    $('content').replaceChildren(cards);
+    $('status').textContent = `${T.done} ${seconds.toFixed(1)} s, ${r.design.n_samples} ${T.runs}, ${r.solver?.id || ''}`;
+  }
+
+  async function loadModel(m) {
+    const my = ++token;
+    model = m; info = null; form = null; last = null;
+    $('model').textContent = m ? m.title || m.path : '';
+    $('side').replaceChildren(); $('run').disabled = true; $('status').textContent = '';
+    if (!m) { message(T.none); return; }
+    message(T.loading);
+    const r = await api('uncertainty_analysis', 'info', { model: m.path });
+    if (my !== token) return;
+    if (!r.success) { message(T.noOpt + r.error); return; }
+    info = r;
+    drawSide();
+    message(T.intro);
+    $('run').disabled = false;
+  }
+
+  async function run() {
+    if (!info || busy) return;
+    busy = true; $('run').disabled = true;
+    const my = token;
+    const stop = timer($('status'), T.running);
+    const r = await api('uncertainty_analysis', 'evaluate', {
+      model: model.path, x: form.get(), n_samples: +$('n').value || 200, design: $('design').value, seed: +$('seed').value || 0,
+    });
+    const secs = stop();
+    busy = false; $('run').disabled = !info;
+    if (my !== token) return;
+    if (!r.success) { $('status').textContent = ''; $('content').replaceChildren(el('div', { class: 'err' }, T.fail + r.error)); return; }
+    last = { r, secs };
+    drawResult(r, secs);
+  }
+
+  $('run').addEventListener('click', run);
+  $('design').addEventListener('change', setTexts);
+  UQ.listen((m, l) => {
+    const langChanged = l !== lang;
+    lang = l; T = TEXT[lang]; setTexts();
+    if ((m?.path || null) !== (model?.path || null)) { loadModel(m); return; }
+    if (langChanged && info) { drawSide(); if (last) drawResult(last.r, last.secs); else message(T.intro); }
+    if (langChanged && !model) message(T.none);
+  });
+  setTexts();
+  message(T.none);
+  UQ.ready();
+})();
+</script>
+</body>
+</html>

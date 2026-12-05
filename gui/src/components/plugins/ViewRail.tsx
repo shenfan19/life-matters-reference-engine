@@ -8,8 +8,8 @@
 import React, { useMemo, useState } from 'react';
 import { Checkbox, Dropdown, Tooltip } from 'antd';
 import {
-  AppstoreOutlined, ApartmentOutlined, BarChartOutlined, CloseOutlined, ClusterOutlined,
-  FileTextOutlined, LeftOutlined, PictureOutlined, RightOutlined, TableOutlined, UserOutlined,
+  AppstoreOutlined, ApartmentOutlined, BarChartOutlined, BoxPlotOutlined, CloseOutlined, ClusterOutlined,
+  DotChartOutlined, FileTextOutlined, LeftOutlined, PictureOutlined, RightOutlined, TableOutlined, UserOutlined,
 } from '@ant-design/icons';
 import type { getC } from '../../core/theme';
 import type { BundlePlugin } from './usePlugins';
@@ -41,7 +41,9 @@ const PLUGIN_ICONS: Record<string, React.ReactNode> = {
   ApartmentOutlined: <ApartmentOutlined />,
   AppstoreOutlined: <AppstoreOutlined />,
   BarChartOutlined: <BarChartOutlined />,
+  BoxPlotOutlined: <BoxPlotOutlined />,
   ClusterOutlined: <ClusterOutlined />,
+  DotChartOutlined: <DotChartOutlined />,
   FileTextOutlined: <FileTextOutlined />,
   PictureOutlined: <PictureOutlined />,
   TableOutlined: <TableOutlined />,

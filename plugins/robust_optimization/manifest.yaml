@@ -1,0 +1,18 @@
+id: robust_optimization
+name: Robust Optimization
+version: '0.1.0'
+contract_version: 2
+description: Multi-objective optimization under parameter uncertainty, with every candidate evaluated on the same sample design, each objective reduced by its own aggregate (mean, median, worst share or conditional value at risk) and constraints optionally held as chance constraints. Also re-evaluates a Pareto front on a large design and reports, per solution, the probability that it is Pareto-optimal, the quantiles of every objective and, with two objectives, the empirical attainment surfaces. Built on the uq_core interface of the uncertainty_analysis plugin.
+author: LM Team
+
+backend:
+  entry: backend.py
+  class: RobustOptimization
+
+ui:
+  type: bundle
+  root: dist
+  entry: index.html
+  title: Robust Pareto
+  icon: DotChartOutlined
+  order: 45
