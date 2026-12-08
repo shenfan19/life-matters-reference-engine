@@ -332,6 +332,7 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
             )}
             <Tooltip title={t('sim.tree.edit_library')}>
               <Button size="small" type="text" icon={<EditOutlined />}
+                data-testid="model-library-edit"
                 onClick={onOpenBuilder}
                 style={{ color: c.textMute, padding: '0 3px' }}
               />

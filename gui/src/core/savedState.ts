@@ -18,7 +18,7 @@ export const INTERFACE_STATE_KEYS = [
   'lm_session_imports',     // models imported for this browser only
   'sim_prefs',              // theme, mode, open folders
   'lm_sim_auto_save_local',
-  'lm_rail_order', 'lm_rail_hidden',   // 1.x: order and hidden buttons of the view rail (moved into the first project)
+  'lm_rail_order', 'lm_rail_hidden',   // 1.x: order and hidden buttons of the view rail (removed on load)
   'lm_solver',
 ];
 

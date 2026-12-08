@@ -6,6 +6,13 @@ The YAML model library is outside this file's coverage; it is maintained indepen
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-08
+
+### GUI
+
+- A plugin library (ADR 0173). A new project has two pages on its rail, Models and Overview. The plus at the foot of the rail opens the plugin library, which lists the views that ship with the engine and the bundle plugins by group with a line on what each does, and adds one to the rail; a right-click on a button removes it, the last one stays. A page that a link or another plugin opens is added by itself. The menu of the empty rail restores the default pages.
+- The order and the hidden buttons of the rail kept before, in a project or under the 1.x keys `lm_rail_order` and `lm_rail_hidden`, are no longer read; every project starts again with the default pages.
+
 ## [2.0.1] - 2026-12-08
 
 ### GUI

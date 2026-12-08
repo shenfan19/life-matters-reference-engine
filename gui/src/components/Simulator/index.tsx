@@ -17,7 +17,7 @@ import { useUrlSync } from './useUrlSync';
 import type { CenterTab } from '../../core/urlRoute';
 import { useCore } from './useCore';
 import { useModules, useSessionGate } from '../views/moduleHooks';
-import { getView, railViews } from '../views/registry';
+import { getView, railViews, DEFAULT_RAIL_PAGES } from '../views/registry';
 
 const Simulator: React.FC<SimulatorProps> = (props) => {
   const core = useCore(props);
@@ -34,7 +34,7 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
     clearSessionModel, closeBuilder, selectedModel, language,
     mergeDialogOpen, merging, handleMerge, mergeOutPath, setMergeOutPath, newFileDialogOpen, creatingFile,
     handleCreateFile, setNewFilePath, newFilePath,
-    railOrder, setRailOrder, railHidden, setRailHidden, sidePage, setSidePage, sideShare, setSideShare, sideAt, setSideAt,
+    railPages, setRailPages, sidePage, setSidePage, sideShare, setSideShare, sideAt, setSideAt,
   } = core;
 
   // ── pages: the main one and the one beside it ─────────────────────────────────
@@ -69,6 +69,26 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
   const openBeside = useCallback((id: string) => {
     if (id !== 'builder' && id !== mainPage) setSidePage(id);
   }, [mainPage, setSidePage]);
+  // A page that is open is on the rail: a deep link, the editor opened from the library or a plugin that opens
+  // another one may show a page the project had not added, and its button is added then.
+  useEffect(() => {
+    const isPage = (id: string | null): id is string => !!id && (bundlePlugins.some(p => p.id === id) || !!getView(id)?.icon);
+    const missing = [mainPage, sidePage].filter(isPage).filter(id => !railPages.includes(id));
+    if (missing.length) setRailPages([...railPages, ...new Set(missing)]);
+  }, [mainPage, sidePage, railPages, bundlePlugins, setRailPages]);
+  // Removing a page from the rail closes it. The main page gives way to the next page on the rail that is not beside,
+  // and the last page on the rail stays.
+  const removePage = useCallback((id: string) => {
+    const rest = railPages.filter(p => p !== id);
+    if (rest.length === 0) return;
+    if (id === sidePage) setSidePage(null);
+    if (id === mainPage) {
+      const next = rest.find(p => p !== sidePage) ?? rest[0];
+      if (next === sidePage) setSidePage(null);
+      showMain(next);
+    }
+    setRailPages(rest);
+  }, [railPages, sidePage, mainPage, showMain, setSidePage, setRailPages]);
   const swapPages = useCallback(() => {
     if (!sidePage) return;
     const next = mainPage;
@@ -202,10 +222,9 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
       <div style={{ flex: 1, width: '100%', minWidth: 0, display: 'flex', overflow: 'hidden' }}>
 
         <ViewRail
-          builtins={railViews().map(v => ({ key: v.id, label: t(v.labelKey), icon: v.icon }))}
+          builtins={railViews().map(v => ({ key: v.id, label: t(v.labelKey), icon: v.icon, desc: v.descKey ? t(v.descKey) : '' }))}
           plugins={bundlePlugins}
-          order={railOrder} hidden={railHidden}
-          onOrderChange={setRailOrder} onHiddenChange={setRailHidden}
+          pages={railPages} onPagesChange={setRailPages} defaultPages={DEFAULT_RAIL_PAGES} onRemove={removePage}
           activeId={pluginView?.id ?? (builderOpen ? 'builder' : centerTab)}
           sideId={side}
           onSelectBuiltin={selectPage}
@@ -217,8 +236,8 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
           builderLockedTip={t('sim.builder.tab_locked')}
           onCloseBuilder={closeBuilder}
           labels={{
-            pages: t('sim.rail.pages'), reset: t('sim.rail.reset'), openBeside: t('sim.rail.open_beside'),
-            closeBeside: t('sim.rail.close_beside'), hide: t('sim.rail.hide'),
+            library: t('sim.rail.library'), add: t('sim.rail.add'), added: t('sim.rail.added'), reset: t('sim.rail.reset'),
+            openBeside: t('sim.rail.open_beside'), closeBeside: t('sim.rail.close_beside'), remove: t('sim.rail.remove'),
           }}
           groupLabel={g => { const key = `sim.rail.group.${g}`; const s = t(key); return s === key ? g : s; }}
           c={c}

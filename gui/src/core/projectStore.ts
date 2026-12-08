@@ -199,7 +199,8 @@ function readWorkbenchRaw(): WorkbenchState | null {
 // The workbench as stored, or, on the first load, one project that takes over what 1.x kept for the page.
 export function loadWorkbench(): WorkbenchState {
   const stored = readWorkbenchRaw();
-  if (stored) { moveLegacyRail(stored.projects[0].id); return stored; }
+  dropLegacyRail();
+  if (stored) return stored;
   const id = newId('p');
   try {
     const sp = localStorage.getItem(LEGACY_SP);
@@ -207,29 +208,16 @@ export function loadWorkbench(): WorkbenchState {
     if (sp !== null) { localStorage.setItem(spKey(id), sp); localStorage.removeItem(LEGACY_SP); }
     if (ms !== null) { localStorage.setItem(msKey(id), ms); localStorage.removeItem(LEGACY_MS); }
   } catch { /* storage full or unavailable: the project starts empty */ }
-  moveLegacyRail(id);
   const leaf: LeafPane = { kind: 'leaf', id: newId('pane'), tabs: [id], active: id };
   const state = { projects: [{ id, name: '' }], layout: leaf, focus: leaf.id };
   saveWorkbench(state);
   return state;
 }
 
-// The rail order and hidden buttons 1.x kept for the page become those of the given project, unless it has its own.
-function moveLegacyRail(pid: string): void {
-  try {
-    const order = localStorage.getItem(LEGACY_RAIL_ORDER);
-    const hidden = localStorage.getItem(LEGACY_RAIL_HIDDEN);
-    if (order === null && hidden === null) return;
-    const sp = readJsonObject(spKey(pid)) ?? {};
-    const ids = (raw: string | null) => {
-      try { const v = JSON.parse(raw ?? '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : []; } catch { return []; }
-    };
-    if (!('railOrder' in sp)) sp.railOrder = ids(order);
-    if (!('railHidden' in sp)) sp.railHidden = ids(hidden);
-    localStorage.setItem(spKey(pid), JSON.stringify(sp));
-    localStorage.removeItem(LEGACY_RAIL_ORDER);
-    localStorage.removeItem(LEGACY_RAIL_HIDDEN);
-  } catch { /* the project keeps the default rail */ }
+// 1.x kept the order and the hidden buttons of the rail for the page. A project now lists the pages on its rail
+// itself and starts with the default ones (ADR 0173), so the two keys are removed.
+function dropLegacyRail(): void {
+  try { localStorage.removeItem(LEGACY_RAIL_ORDER); localStorage.removeItem(LEGACY_RAIL_HIDDEN); } catch { /* storage unavailable */ }
 }
 
 export function saveWorkbench(state: WorkbenchState): void {

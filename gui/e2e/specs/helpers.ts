@@ -24,6 +24,14 @@ export function fixture(name: string): string {
   return path.join(modelsDir(), 'test_fixtures', 'valid', name);
 }
 
+// Adds a page to the rail of the project in front from the plugin library (ADR 0173), and closes the library.
+export async function addPage(page: Page, id: string) {
+  await page.locator('[data-testid="view-rail-add"]:visible').click();
+  await page.getByTestId(`plugin-library-add-${id}`).click();
+  await page.keyboard.press('Escape');
+  await page.getByTestId('plugin-library').waitFor({ state: 'hidden' });
+}
+
 // The model library is loaded when the workbench holds some of it and the backend is not offline. The library page
 // may not be on screen, so the workbench says how much it holds.
 export async function waitForTree(page: Page, timeout = 120_000) {

@@ -75,7 +75,7 @@ const OptimizationView: React.FC<{ core: Core }> = ({ core }) => {
 };
 
 export const view: ViewDef = {
-  id: 'optimization', labelKey: 'sim.tab.optimization', order: 30, component: OptimizationView,
+  id: 'optimization', labelKey: 'sim.tab.optimization', descKey: 'sim.page_desc.optimization', order: 30, component: OptimizationView,
   useModule: useOptimizationModule,
   // a target with an arrow: search for the best plan
   icon: svg(<>

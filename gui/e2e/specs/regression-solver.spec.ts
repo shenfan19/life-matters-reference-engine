@@ -2,7 +2,7 @@
 // run answers with that solver (ADR 0163).
 
 import { test, expect } from '@playwright/test';
-import { waitForTree } from './helpers';
+import { waitForTree, addPage } from './helpers';
 
 test('the solver chosen in the toolbar is sent with the run and remembered', async ({ page }) => {
   test.setTimeout(240_000);
@@ -11,6 +11,7 @@ test('the solver chosen in the toolbar is sent with the run and remembered', asy
   await page.getByTestId('model-tree-folder-test_fixtures').click();
   await page.getByTestId('model-tree-folder-test_fixtures/valid').click();
   await page.getByTestId('model-tree-leaf-test_fixtures/valid/test_valid_equation_condition.yaml').click();
+  await addPage(page, 'simulation');
   await page.getByTestId('center-tab-simulation').click();
 
   const select = page.getByTestId('solver-select');

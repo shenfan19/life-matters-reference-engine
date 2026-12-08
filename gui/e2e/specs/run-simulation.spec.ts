@@ -9,7 +9,7 @@
 // (see its metadata.description in the YAML).
 
 import { test, expect } from '@playwright/test';
-import { waitForTree } from './helpers';
+import { waitForTree, addPage } from './helpers';
 
 test('select model, run simulation, see numeric results', async ({ page }) => {
   test.setTimeout(180_000);
@@ -28,6 +28,7 @@ test('select model, run simulation, see numeric results', async ({ page }) => {
   await expect(modelLeaf).toBeVisible();
   await modelLeaf.click();
 
+  await addPage(page, 'simulation');
   await page.getByTestId('center-tab-simulation').click();
 
   const runButton = page.getByTestId('sim-run-button');

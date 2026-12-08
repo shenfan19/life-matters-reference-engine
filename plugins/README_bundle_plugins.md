@@ -59,8 +59,8 @@ Plugins with `ui.type: none` or `component` are not shown in the strip.
 
 ## 3. How the GUI shows a bundle plugin
 
-- A vertical strip sits at the left of a project. It holds one button for each page the project shows: the model library, Overview, Simulation, Optimization and the model editor first, then one button for each bundle plugin in the order of `ui.order`.
-- Each project chooses its own pages. The button at the foot of the strip, or a right-click on the strip, lists every page under its group, Basic for the built-in views and then the groups of `ui.group`, with a tick to show or hide it.
+- A vertical strip sits at the left of a project. It holds one button for each page the project added. A new project has the model library and Overview.
+- The plus at the foot of the strip opens the plugin library. It lists every page under its group, Basic for the built-in views and then the groups of `ui.group`, each plugin by its `ui.title` and its manifest `description`, in the order of `ui.order`, with a button that adds it to the end of the strip. A right-click on a button removes it. A plugin that a link or another plugin opens is added by itself.
 - Clicking a plugin button covers the main page with the plugin page in an iframe. The model library, a page of its own that a project shows beside the main page by default, stays where it is and keeps its selection. Clicking one of the built-in buttons goes back.
 - A right-click on a button opens that page beside the main one. Both pages work at once, and the line between them is dragged to share the width. The page beside has a bar with its title, a button that moves it to the other side, a button that swaps the two pages and a button that closes it. A plugin page beside the main one receives the same messages as on the main page.
 - A button shows its icon and a label of up to two lines, so a short `ui.title` reads best. The full title is the tooltip.

@@ -27,6 +27,8 @@ export interface ViewDef<M = unknown> {
   id: ViewId;
   // locale key of the label on the rail button
   labelKey: string;
+  // locale key of the line that describes the page in the plugin library
+  descKey?: string;
   // the button on the rail; undefined for a view that has no button of its own
   icon?: React.ReactNode;
   // smaller comes first on the rail, and the hooks of the modules run in this order, so a module can read the

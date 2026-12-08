@@ -16,6 +16,6 @@ const LibraryView: React.FC<{ core: Core }> = () => {
 };
 
 export const view: ViewDef = {
-  id: 'library', labelKey: 'sim.tab.library', order: 5, component: LibraryView,
+  id: 'library', labelKey: 'sim.tab.library', descKey: 'sim.page_desc.library', order: 5, component: LibraryView,
   icon: <DatabaseOutlined />,
 };

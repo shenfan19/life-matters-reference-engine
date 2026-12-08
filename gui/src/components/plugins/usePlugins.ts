@@ -7,6 +7,8 @@ import { API_BASE } from '../sim_tab/simUtils';
 export interface BundlePlugin {
   id: string;
   title: string;
+  // the description of the manifest, shown in the plugin library
+  description: string;
   icon?: string;
   order: number;
   // ui.group: the group the plugin is listed under when a project chooses its pages; 'other' when not given
@@ -29,6 +31,7 @@ export function usePlugins(): BundlePlugin[] {
           .map((m: any) => ({
             id: m.id,
             title: m.ui.title || m.name || m.id,
+            description: typeof m.description === 'string' ? m.description : '',
             icon: m.ui.icon,
             order: typeof m.ui.order === 'number' ? m.ui.order : 1000,
             group: typeof m.ui.group === 'string' && m.ui.group.trim() ? m.ui.group.trim() : 'other',

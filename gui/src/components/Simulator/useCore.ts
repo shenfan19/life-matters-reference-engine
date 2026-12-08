@@ -24,6 +24,7 @@ import { useFileTree } from './useFileTree';
 import { useBuilderState } from './useBuilderState';
 import { useCorePersistedUI } from './useCorePersistedUI';
 import { routeTabToCenterTab, type CenterTab } from '../../core/urlRoute';
+import { DEFAULT_RAIL_PAGES } from '../views/registry';
 
 type Handler = (payload?: any) => void;
 
@@ -99,13 +100,12 @@ export function useCore({
   };
 
   // ── pages of the project ─────────────────────────────────────────────────────
-  // Each project chooses which views and plugins its rail shows, in which order, and may show a second page beside
-  // the main one. The main page is centerTab or the open plugin; the page beside is a view id or a plugin id, on the
+  // Each project lists the views and plugins on its rail, in order, starting with the default ones, and adds the
+  // others from the plugin library (ADR 0173). It may show a second page beside the main one. The main page is centerTab or the open plugin; the page beside is a view id or a plugin id, on the
   // left or the right of the main page. A project that has never chosen starts with the model library on the left,
   // where the model tree of 1.x was.
   const [savedPages] = useState(() => readSP(projectId));
-  const [railOrder, setRailOrder] = useState<string[]>(() => readSP(projectId)?.railOrder ?? []);
-  const [railHidden, setRailHidden] = useState<string[]>(() => readSP(projectId)?.railHidden ?? []);
+  const [railPages, setRailPages] = useState<string[]>(() => savedPages?.railPages ?? DEFAULT_RAIL_PAGES);
   const [sidePage, setSidePage] = useState<string | null>(() => savedPages?.sidePage !== undefined ? savedPages.sidePage : 'library');
   const [sideShare, setSideShare] = useState<number>(() => savedPages?.sideShare ?? (savedPages?.sidePage !== undefined ? 0.5 : 0.22));
   const [sideAt, setSideAt] = useState<'left' | 'right'>(() => savedPages?.sideAt ?? (savedPages?.sidePage !== undefined ? 'right' : 'left'));
@@ -227,7 +227,7 @@ export function useCore({
   useCorePersistedUI({
     storyTree, setExpandedKeys, expandedKeys, loadFileTree, loadFileContent,
     selectedKey, sessionReadyRef, sessionEditedRef,
-    mode, openSections, sectionWeights, railOrder, railHidden, sidePage, sideShare, sideAt, projectId,
+    mode, openSections, sectionWeights, railPages, sidePage, sideShare, sideAt, projectId,
   });
 
   // filled by useModules, one entry per view that has a module, in the order of the views
@@ -249,7 +249,7 @@ export function useCore({
     // navigation
     mode, setMode, centerTab, setCenterTab, switchCenterTab,
     pluginViewId, setPluginViewId, pluginView, bundlePlugins,
-    railOrder, setRailOrder, railHidden, setRailHidden, sidePage, setSidePage, sideShare, setSideShare, sideAt, setSideAt,
+    railPages, setRailPages, sidePage, setSidePage, sideShare, setSideShare, sideAt, setSideAt,
     // model library
     storyTree, setStoryTree, expandedKeys, setExpandedKeys, storyViewMode, setStoryViewMode,
     storyFilter, setStoryFilter, loadedModels, setLoadedModels, setConfirmedModel, onModelSelect,

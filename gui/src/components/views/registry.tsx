@@ -18,6 +18,9 @@ export function getView(id: ViewId): ViewDef | undefined {
   return views.get(id);
 }
 
+// The pages a new project has on its rail; the others are added from the plugin library (ADR 0173).
+export const DEFAULT_RAIL_PAGES = ['library', 'intro'];
+
 // The views that have a rail button, in rail order.
 export function railViews(): ViewDef[] {
   return [...views.values()].filter(v => v.icon).sort((a, b) => a.order - b.order);

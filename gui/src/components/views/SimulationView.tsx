@@ -74,7 +74,7 @@ const SimulationView: React.FC<{ core: Core }> = ({ core }) => {
 };
 
 export const view: ViewDef = {
-  id: 'simulation', labelKey: 'sim.tab.simulation', order: 20, component: SimulationView,
+  id: 'simulation', labelKey: 'sim.tab.simulation', descKey: 'sim.page_desc.simulation', order: 20, component: SimulationView,
   useModule: useSimulationModule,
   // a trajectory: follow the model forward in time
   icon: svg(<path d="M2.5 17c2.5-9 5.5-9 8 0s5.5 9 8 0" />),

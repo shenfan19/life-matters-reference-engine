@@ -36,7 +36,7 @@ const OverviewView: React.FC<{ core: Core }> = ({ core }) => {
 };
 
 export const view: ViewDef = {
-  id: 'intro', labelKey: 'sim.tab.overview', order: 10, component: OverviewView,
+  id: 'intro', labelKey: 'sim.tab.overview', descKey: 'sim.page_desc.intro', order: 10, component: OverviewView,
   // an eye: look over the whole model
   icon: svg(<>
     <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" />

@@ -1,7 +1,7 @@
 // Regression: a link opens the model and the tab it names, and the address follows what is open.
 
 import { test, expect } from '@playwright/test';
-import { waitForTree } from './helpers';
+import { waitForTree, addPage } from './helpers';
 
 const KEY = 'papers/lm_format/banister/banister_validation.yaml';
 const NAME = 'banister_validation';
@@ -22,6 +22,7 @@ test.describe('deep links', () => {
     await waitForTree(page);
     await expect(page.getByTestId('center-tab-intro')).toHaveAttribute('aria-pressed', 'true');
 
+    await addPage(page, 'simulation');
     await page.getByTestId('center-tab-simulation').click();
     await expect.poll(() => new URL(page.url()).pathname).toBe(`/model/${KEY}/sim`);
 
@@ -42,6 +43,7 @@ test.describe('deep links', () => {
     await expect.poll(() => new URL(page.url()).searchParams.getAll('m')).toEqual([KEY]);
     expect(new URL(page.url()).pathname).toBe(`/model/${KEY}/plugin/ve_graph`);
 
+    await addPage(page, 'simulation');
     await page.getByTestId('center-tab-simulation').click();
     await expect.poll(() => new URL(page.url()).pathname).toBe(`/model/${KEY}/sim`);
     await page.goBack();

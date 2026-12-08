@@ -107,6 +107,7 @@
 | [0170](decisions/0170-2026-12-08_sim_pages-of-a-project-side-by-side-and-plugin-groups.md) | **The pages of a project: each project chooses the views and plugins on its rail; a second page opens beside the main one; plugins listed by `ui.group`** | ⭐ | Done |
 | [0171](decisions/0171-2026-12-08_sim_compact-display-style.md) | **A compact display style: a setting beside Standard, with the same font, 24 px controls, 20 px tree rows and a rail of icons, and its own font size** | | Done |
 | [0172](decisions/0172-2026-12-08_sim_model-library-page-favorites-and-model-picker.md) | **The model library is a page of the project, beside the main page on the left by default and always beside the model editor; a star marks a favorite; a model picker leads the model toolbar** | ⭐ | Done |
+| [0173](decisions/0173-2026-12-08_sim_plugin-library-and-default-pages.md) | **The plugin library: a project starts with Models and Overview on its rail, adds the other views and plugins from a library behind a plus, and removes them by a right-click** | ⭐ | Done |
 | [0023](decisions/0023-models-runnable-from-gui.md) | Models can be run directly from the GUI's file tree; the standalone convention | ⭐ | Done |
 
 ---

@@ -37,22 +37,13 @@ describe('the first load of 2.0', () => {
     expect(loadWorkbench()).toEqual(wb);
   });
 
-  it('gives the rail order and hidden buttons of 1.x to the first project', () => {
+  it('removes the rail order and hidden buttons of 1.x, so the first project starts with the default pages', () => {
     store.setItem('lm_rail_order', '["simulation","intro"]');
     store.setItem('lm_rail_hidden', '["optimization"]');
     const pid = loadWorkbench().projects[0].id;
-    expect(JSON.parse(store.getItem(spKey(pid))!)).toMatchObject({ railOrder: ['simulation', 'intro'], railHidden: ['optimization'] });
+    expect(store.getItem(spKey(pid))).toBeNull();
     expect(store.getItem('lm_rail_order')).toBeNull();
     expect(store.getItem('lm_rail_hidden')).toBeNull();
-  });
-
-  it('keeps the rail a project already chose', () => {
-    const pid = loadWorkbench().projects[0].id;
-    store.setItem(spKey(pid), '{"railOrder":["intro"]}');
-    store.setItem('lm_rail_order', '["simulation"]');
-    loadWorkbench();
-    expect(JSON.parse(store.getItem(spKey(pid))!).railOrder).toEqual(['intro']);
-    expect(store.getItem('lm_rail_order')).toBeNull();
   });
 
   it('starts one empty project in a fresh browser', () => {

@@ -250,8 +250,10 @@ export const readSP = (pid: string): any => {
   drop('expandedKeys', isStringArray);
   drop('openSections', isStringArray);
   drop('sectionWeights', isObj);
-  drop('railOrder', isStringArray);
-  drop('railHidden', isStringArray);
+  drop('railPages', isStringArray);
+  // the order and the hidden buttons of the rail before a project listed its pages (ADR 0170) are no longer read
+  delete sp.railOrder;
+  delete sp.railHidden;
   drop('sidePage', v => v === null || typeof v === 'string');
   drop('sideShare', v => typeof v === 'number' && v > 0 && v < 1);
   drop('sideAt', v => v === 'left' || v === 'right');

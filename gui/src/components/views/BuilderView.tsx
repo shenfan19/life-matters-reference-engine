@@ -30,6 +30,6 @@ const BuilderView: React.FC<{ core: Core }> = ({ core }) => {
 };
 
 export const view: ViewDef = {
-  id: 'builder', labelKey: 'sim.builder.label', order: 40, component: BuilderView,
+  id: 'builder', labelKey: 'sim.builder.label', descKey: 'sim.page_desc.builder', order: 40, component: BuilderView,
   icon: <BuildOutlined />,
 };
