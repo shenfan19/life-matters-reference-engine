@@ -24,11 +24,12 @@ export function fixture(name: string): string {
   return path.join(modelsDir(), 'test_fixtures', 'valid', name);
 }
 
-// The model tree is loaded when its header shows a count above zero and the backend is not offline.
+// The model library is loaded when the workbench holds some of it and the backend is not offline. The library page
+// may not be on screen, so the workbench says how much it holds.
 export async function waitForTree(page: Page, timeout = 120_000) {
   await page.waitForFunction(() => {
-    const m = document.body.innerText.match(/\((\d+)\)/);
-    return !!document.querySelector('[data-testid="view-rail"]') && !!m && Number(m[1]) > 0
+    const wb = document.querySelector('[data-testid="workbench"]');
+    return !!document.querySelector('[data-testid="view-rail"]') && !!wb && Number(wb.getAttribute('data-library')) > 0
       && !/offline|离线|hors ligne|離線/i.test(document.body.innerText);
   }, null, { timeout });
 }

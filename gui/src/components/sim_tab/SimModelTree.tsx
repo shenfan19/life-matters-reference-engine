@@ -4,13 +4,15 @@ import {
   CaretRightFilled, CloseCircleOutlined, ClusterOutlined, FilterOutlined,
   FolderOutlined, LoadingOutlined, ReloadOutlined,
   UnorderedListOutlined, EditOutlined, PlusOutlined, MergeCellsOutlined, UploadOutlined,
-  ScissorOutlined,
+  ScissorOutlined, StarFilled, StarOutlined,
 } from '@ant-design/icons';
 import type { DataNode, ModelFile } from '../../types';
 import { getC } from '../../core/theme';
+import { useFavorites, toggleFavorite } from '../../core/favorites';
 
-interface SimModelTreeProps {
-  width: number;
+export interface SimModelTreeProps {
+  // a number of pixels for a panel of fixed width; without it the tree fills the page it is on
+  width?: number;
   SECTION_H: number;
   storyTree: DataNode[];
   storyFilter: string;
@@ -68,6 +70,20 @@ const matchesText = (n: any, text: string) =>
 // The folders above a model, for the second line of a list row.
 const folderOf = (key: unknown) => String(key).split('/').slice(0, -1).join(' › ');
 
+// The star of a model: filled for a favorite, shown on hover for the others.
+const FavStar: React.FC<{ modelKey: string; on: boolean; c: ReturnType<typeof getC>; t: SimModelTreeProps['t'] }> = ({ modelKey, on, c, t }) => (
+  <span
+      title={on ? t('sim.tree.unfavorite') : t('sim.tree.favorite')}
+      className={on ? 'lm-fav lm-fav-on' : 'lm-fav'}
+      data-testid={`model-fav-${modelKey}`}
+      role="button" aria-pressed={on}
+      onClick={e => { e.stopPropagation(); toggleFavorite(modelKey); }}
+      style={{ display: 'inline-flex', alignItems: 'center', padding: '0 4px', cursor: 'pointer', color: on ? '#d4a017' : c.textMute, flexShrink: 0 }}
+    >
+      {on ? <StarFilled /> : <StarOutlined />}
+    </span>
+);
+
 const SimModelTree: React.FC<SimModelTreeProps> = ({
   width, SECTION_H, storyTree, storyFilter, setStoryFilter,
   storyViewMode, setStoryViewMode, expandedKeys, setExpandedKeys,
@@ -99,6 +115,8 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
   filterCount = 0,
   onClearFilter,
 }) => {
+  const favorites = useFavorites();
+  const favSet = React.useMemo(() => new Set(favorites), [favorites]);
   const checkboxMode = builderMode || multiSelectMode;
   const checkedList = builderMode ? builderCheckedFiles : multiCheckedKeys;
   const toggleChecked = builderMode ? onToggleBuilderFile : onToggleMultiChecked;
@@ -116,6 +134,11 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
   const storyList = flattenTree(storyTree)
     .filter(n => matchesText(n, filterText))
     .sort((a, b) => String(a.displayTitle).localeCompare(String(b.displayTitle)));
+  // The favorites that are in the tree, in the order they were marked.
+  const favoriteRows = React.useMemo(() => {
+    const byKey = new Map(flattenTree(storyTree).map(n => [String(n.key), n]));
+    return favorites.map(k => byKey.get(k)).filter(Boolean).filter(n => matchesText(n, filterText));
+  }, [storyTree, favorites, filterText]); // eslint-disable-line react-hooks/exhaustive-deps
   // The tree keeps only the models that match, with the folders that hold them, all opened.
   const filteredTree = React.useMemo(() => {
     if (!filterText) return storyTree;
@@ -208,6 +231,7 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
             )}
           </span>
         </span>
+        <FavStar modelKey={String(node.key)} on={favSet.has(String(node.key))} c={c} t={t} />
       </span>
     );
   };
@@ -221,13 +245,14 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
       }
       .lm-running-arrow  { animation: lm-arrow-run 0.8s ease-in-out infinite; }
       .lm-running-arrow2 { animation: lm-arrow-run 0.8s ease-in-out 0.25s infinite; }
+      .lm-fav { opacity: 0; }
+      .lm-fav.lm-fav-on, .ant-tree-treenode:hover .lm-fav, .lm-model-row:hover .lm-fav { opacity: 1; }
     `}</style>
     <div style={{
-      width, flexShrink: 0,
+      ...(width !== undefined ? { width, flexShrink: 0, borderRight: `1px solid ${c.border}` } : { flex: 1, minWidth: 0, height: '100%' }),
       background: c.panel,
       display: 'flex', flexDirection: 'column',
       overflow: 'hidden',
-      borderRight: `1px solid ${c.border}`,
     }}>
       {/* Header */}
       <div style={{
@@ -316,6 +341,36 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
       </div>
 
       <div style={{ flex: 1, overflowY: 'auto', padding: '6px 8px' }}>
+        {/* Favorites */}
+        {favoriteRows.length > 0 && (
+          <div data-testid="model-favorites" style={{ marginBottom: 8 }}>
+            <div style={{ padding: '2px 4px 4px', fontSize: 'calc(var(--lm-font-size, 14px) * 0.7143)', color: c.textMute, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              {t('sim.tree.favorites')}
+            </div>
+            {favoriteRows.map((m: any) => {
+              const key = String(m.key);
+              const ticked = checkedList.includes(key);
+              const isSel = !checkboxMode && selectedKey === key;
+              return (
+                <div key={key} className="lm-model-row" data-testid={`model-favorite-row-${key}`}
+                  onClick={() => (checkboxMode ? toggleChecked?.(key) : handleSelect([key]))}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px 6px', borderRadius: 4, cursor: 'pointer',
+                    background: isSel ? c.rowHover : 'transparent' }}>
+                  {checkboxMode && (
+                    <input type="checkbox" readOnly checked={ticked}
+                      style={{ width: 12, height: 12, cursor: 'pointer', accentColor: c.primary, flexShrink: 0 }} />
+                  )}
+                  <span title={folderOf(key)} style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                    fontSize: 'calc(var(--lm-font-size, 14px) * 0.8571)', color: ticked || isSel ? c.primary : c.text }}>
+                    {m.displayTitle}
+                  </span>
+                  <FavStar modelKey={key} on c={c} t={t} />
+                </div>
+              );
+            })}
+            <div style={{ borderBottom: `1px solid ${c.border}`, margin: '6px 0' }} />
+          </div>
+        )}
         {/* Session imports section */}
         {sessionModels.length > 0 && (
           <div style={{ marginBottom: 8 }}>
@@ -437,7 +492,7 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
                       const isSelected = selectedKey === m.key;
                       const isRunning = m.key === runningModelKey;
                       return (
-                      <div key={m.key}
+                      <div key={m.key} className="lm-model-row"
                         data-testid={`model-tree-row-${m.key}`}
                         onClick={() => (checkboxMode ? toggleChecked?.(m.key) : handleSelect([m.key]))}
                         style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 8px', borderRadius: 4,
@@ -467,6 +522,7 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
                           <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                             color: c.textMute, fontSize: '0.8em' }}>{folderOf(m.key)}</span>
                         </span>
+                        {!checkboxMode && <FavStar modelKey={String(m.key)} on={favSet.has(String(m.key))} c={c} t={t} />}
                       </div>
                     );
                   })

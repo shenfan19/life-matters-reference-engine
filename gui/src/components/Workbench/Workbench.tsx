@@ -411,8 +411,9 @@ const Workbench: React.FC<Props> = ({ isDarkMode, fontSize, engineVersion, t, on
     return m;
   }, [wb.layout]);
 
+  // the number of top folders of the model library, 0 until it has loaded; tests wait on it
   return (
-    <div ref={containerRef} style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', position: 'relative', overflow: 'hidden' }}>
+    <div ref={containerRef} data-testid="workbench" data-library={storyTree.length} style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', position: 'relative', overflow: 'hidden' }}>
       <input ref={openRef} type="file" accept=".json" style={{ display: 'none' }} onChange={openProjectFile} />
       {renderPane(wb.layout)}
 

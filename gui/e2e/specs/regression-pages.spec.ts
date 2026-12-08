@@ -19,6 +19,12 @@ test('a page opens beside the main one, the two swap, and the choice comes back 
   await waitForTree(page);
   const project = await firstProject(page);
 
+  // a new project shows the model library on the left of the main page, where the model tree was
+  await expect(project.getByTestId('page-beside-library')).toBeVisible();
+  await expect(project.getByTestId('page-area')).toHaveAttribute('data-side-at', 'left');
+  await project.getByTestId('page-side-flip').click();
+  await expect(project.getByTestId('page-area')).toHaveAttribute('data-side-at', 'right');
+
   // Overview is the main page; Simulation opens beside it from its button's menu
   await project.getByTestId('center-tab-intro').click();
   await project.getByTestId('rail-slot-simulation').click({ button: 'right' });

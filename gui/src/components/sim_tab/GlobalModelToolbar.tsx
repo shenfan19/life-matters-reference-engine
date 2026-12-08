@@ -1,5 +1,5 @@
-// GlobalModelToolbar.tsx — shared toolbar row: download model / reload, always visible across
-// Overview / Simulation / Optimization tabs, with tab-specific content appended on the right.
+// GlobalModelToolbar.tsx — shared toolbar row: the model picker, then the controls of the open view, then download
+// model / reload, always visible across Overview / Simulation / Optimization.
 
 import React, { useState } from 'react';
 import { Button, Checkbox, Popover, Select, Tooltip } from 'antd';
@@ -18,6 +18,8 @@ interface GlobalModelToolbarProps {
   onReload: () => void;
   onCopyLink?: () => void;
   rightContent?: React.ReactNode;
+  // the model picker, at the very left
+  picker?: React.ReactNode;
   scsMode?: boolean;
   autoSaveLocal?: boolean;
   onAutoSaveLocalChange?: (v: boolean) => void;
@@ -27,7 +29,7 @@ interface GlobalModelToolbarProps {
 
 export function GlobalModelToolbar({
   selectedModel, isOtherRunning, simRunning, optRunning, hasOptResult,
-  onDownload, onReload, onCopyLink, rightContent,
+  onDownload, onReload, onCopyLink, rightContent, picker,
   scsMode, autoSaveLocal, onAutoSaveLocalChange,
   t, c,
 }: GlobalModelToolbarProps) {
@@ -44,6 +46,9 @@ export function GlobalModelToolbar({
 
   return (
     <div style={{ width: '100%', flexShrink: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '6px 10px', borderBottom: `1px solid ${c.border}`, background: c.panel }}>
+      {picker}
+      {picker && <div style={{ width: 1, height: 16, background: c.border }} />}
+
       {rightContent}
 
       {rightContent && <div style={{ width: 1, height: 16, background: c.border }} />}

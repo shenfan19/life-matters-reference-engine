@@ -2,7 +2,7 @@
 // The core of the simulator workbench: what every view needs and none should own alone (ADR 0163).
 //
 //   model library    the file tree, the selected model, the model editor's files and dialogs
-//   ui               theme, language, font size, the layout of the left panel
+//   ui               theme, language, font size
 //   run settings     the settings of a run that simulation and optimization share (dates, steps, Monte Carlo)
 //   session          the saved session of a model, written as one record from the slices the modules report
 //   runtime          the lock that lets one job run at a time, and the way to stop the others
@@ -17,7 +17,7 @@ import type { SimulatorProps, SimulationState, ModelSession } from '../../types'
 import { useI18n } from '../../core/i18n';
 import { usePlugins } from '../plugins/usePlugins';
 import { getC } from '../../core/theme';
-import { useResize, API_BASE, readSP } from '../sim_tab/simUtils';
+import { API_BASE, readSP } from '../sim_tab/simUtils';
 import { useSession, readMS } from '../sim_tab/useSession';
 import { routeFor } from '../../core/projectStore';
 import { useFileTree } from './useFileTree';
@@ -44,8 +44,6 @@ export function useCore({
   const bundlePlugins = usePlugins();
   const [pluginViewId, setPluginViewId] = useState<string | null>(routeFor(projectId)?.plugin ?? null);
   const pluginView = bundlePlugins.find(p => p.id === pluginViewId) ?? null;
-  const { width: leftW, startDrag: startLeftDrag } = useResize(280, 160, 400);
-  const [leftCollapsed, setLeftCollapsed] = useState(false);
   const SECTION_H = 26;
 
   // ── events ──────────────────────────────────────────────────────────────────
@@ -102,11 +100,15 @@ export function useCore({
 
   // ── pages of the project ─────────────────────────────────────────────────────
   // Each project chooses which views and plugins its rail shows, in which order, and may show a second page beside
-  // the main one. The main page is centerTab or the open plugin; the page beside is a view id or a plugin id.
+  // the main one. The main page is centerTab or the open plugin; the page beside is a view id or a plugin id, on the
+  // left or the right of the main page. A project that has never chosen starts with the model library on the left,
+  // where the model tree of 1.x was.
+  const [savedPages] = useState(() => readSP(projectId));
   const [railOrder, setRailOrder] = useState<string[]>(() => readSP(projectId)?.railOrder ?? []);
   const [railHidden, setRailHidden] = useState<string[]>(() => readSP(projectId)?.railHidden ?? []);
-  const [sidePage, setSidePage] = useState<string | null>(() => readSP(projectId)?.sidePage ?? null);
-  const [sideShare, setSideShare] = useState<number>(() => readSP(projectId)?.sideShare ?? 0.5);
+  const [sidePage, setSidePage] = useState<string | null>(() => savedPages?.sidePage !== undefined ? savedPages.sidePage : 'library');
+  const [sideShare, setSideShare] = useState<number>(() => savedPages?.sideShare ?? (savedPages?.sidePage !== undefined ? 0.5 : 0.22));
+  const [sideAt, setSideAt] = useState<'left' | 'right'>(() => savedPages?.sideAt ?? (savedPages?.sidePage !== undefined ? 'right' : 'left'));
 
   // ── model library ────────────────────────────────────────────────────────────
   const {
@@ -225,7 +227,7 @@ export function useCore({
   useCorePersistedUI({
     storyTree, setExpandedKeys, expandedKeys, loadFileTree, loadFileContent,
     selectedKey, sessionReadyRef, sessionEditedRef,
-    mode, openSections, sectionWeights, railOrder, railHidden, sidePage, sideShare, projectId,
+    mode, openSections, sectionWeights, railOrder, railHidden, sidePage, sideShare, sideAt, projectId,
   });
 
   // filled by useModules, one entry per view that has a module, in the order of the views
@@ -247,9 +249,7 @@ export function useCore({
     // navigation
     mode, setMode, centerTab, setCenterTab, switchCenterTab,
     pluginViewId, setPluginViewId, pluginView, bundlePlugins,
-    railOrder, setRailOrder, railHidden, setRailHidden, sidePage, setSidePage, sideShare, setSideShare,
-    // layout
-    leftW, startLeftDrag, leftCollapsed, setLeftCollapsed,
+    railOrder, setRailOrder, railHidden, setRailHidden, sidePage, setSidePage, sideShare, setSideShare, sideAt, setSideAt,
     // model library
     storyTree, setStoryTree, expandedKeys, setExpandedKeys, storyViewMode, setStoryViewMode,
     storyFilter, setStoryFilter, loadedModels, setLoadedModels, setConfirmedModel, onModelSelect,

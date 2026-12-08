@@ -6,6 +6,8 @@ The YAML model library is outside this file's coverage; it is maintained indepen
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-08
+
 ### GUI
 
 - Projects as tabs (ADR 0169). A project is one tab with its own selected model, run settings, the sessions of every model it opened with their plans and optimization results, and the curves of its last run, kept in the browser under `lm_p:<id>:sim_persist` and `lm_p:<id>:model_sessions`. The same model in two projects has two sessions. The first load moves the 1.x keys `sim_persist` and `lm_model_sessions` into a first project.
@@ -14,6 +16,9 @@ The YAML model library is outside this file's coverage; it is maintained indepen
 - Each project chooses its pages (ADR 0170). The order of the view rail and the buttons hidden from it belong to the project; the 1.x keys `lm_rail_order` and `lm_rail_hidden` move into the first project. A button at the foot of the rail, or a right-click on its empty part, lists every view and plugin under its group with a tick to show or hide it.
 - A second page opens beside the main one from the right-click menu of a rail button. The page beside has a bar that swaps the two pages or closes it, the line between them shares the width, and both pages work on the same project. A plugin beside the main page gets the same messages, and the model tree shows checkboxes while a plugin that asked for several models is on either page.
 - A compact display style (ADR 0171), chosen in the settings beside Standard, which stays the default. Compact keeps the font of Standard and uses 24 px controls, 20 px tree rows, a lower title bar and a view rail of icons with the label in the tip, and keeps its own font size, starting at 14 px.
+- The model library is a page, Models, instead of a fixed panel at the left of the project (ADR 0172). A project that never chose a page beside starts with Models beside the main page on the left; the page beside has a button that moves it to the other side, and while the model editor is open Models is beside it. The editor button is now labelled Model Editor.
+- A star on a model marks a favorite. The favorites are listed at the top of the library and in the model picker of every project, kept for the browser under `lm_favorite_models`.
+- The model toolbar starts with a model picker: the favorites, the models the project opened before, and a search of every model by title or path.
 - The start and end date fields hold a whole date at every font size.
 - Canvas charts, the simulation chart, the optimization progress chart, the Pareto chart and the Pareto regrouping chart, draw again when their size changes, so they are right after a window or pane resize and when a background tab is shown.
 - `npx vitest run` skips `temp_*` folders.

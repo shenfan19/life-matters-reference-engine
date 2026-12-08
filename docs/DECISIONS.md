@@ -105,7 +105,8 @@
 | [0166](decisions/0166-2026-12-04_sim_packs-two-runtimes-and-export-page.md) | **Packs as the one way out: checked against the engine, with sources, versions and a digest; a packs folder with slots; the runtime split into lm-sim and lm-opt with the opt contract; the Export page** | ⭐ | Done |
 | [0169](decisions/0169-2026-12-08_sim_projects-as-tabs-and-split-panes.md) | **Projects as tabs: each tab a whole workbench with its own keys in the browser; panes that split by dragging a tab to an edge; every project stays mounted; a project saved to and opened from a file** | ⭐ | Done |
 | [0170](decisions/0170-2026-12-08_sim_pages-of-a-project-side-by-side-and-plugin-groups.md) | **The pages of a project: each project chooses the views and plugins on its rail; a second page opens beside the main one; plugins listed by `ui.group`** | ⭐ | Done |
-| [0171](decisions/0171-2026-12-08_sim_compact-display-style.md) | **A compact display style: a setting beside Standard, with the system font, 24 px controls, 20 px tree rows and a rail of icons, and its own font size** | | Done |
+| [0171](decisions/0171-2026-12-08_sim_compact-display-style.md) | **A compact display style: a setting beside Standard, with the same font, 24 px controls, 20 px tree rows and a rail of icons, and its own font size** | | Done |
+| [0172](decisions/0172-2026-12-08_sim_model-library-page-favorites-and-model-picker.md) | **The model library is a page of the project, beside the main page on the left by default and always beside the model editor; a star marks a favorite; a model picker leads the model toolbar** | ⭐ | Done |
 | [0023](decisions/0023-models-runnable-from-gui.md) | Models can be run directly from the GUI's file tree; the standalone convention | ⭐ | Done |
 
 ---

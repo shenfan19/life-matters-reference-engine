@@ -159,7 +159,8 @@ Tabs: {
 - **An empty state**: every list/data area must show `<Empty>` when there is no data; a blank area is not allowed.
 - **A loading state**: an API request must show loading feedback (`Spin` or a skeleton) while in flight; silently waiting is not allowed.
 - **A canvas chart redraws when its size changes**: a project in a background tab has a size of zero, and a pane can be resized at any time, so a chart drawn on a canvas puts the size from `useElementSize` (`core/useElementSize.ts`) among the dependencies of its drawing effect. Its canvas is sized by CSS, so drawing does not change the size it observes.
-- **A collapsible sidebar**: a sidebar (such as the left model library) must support collapse/expand, and **the button that expands it must remain visible while collapsed** — typically placed in a fixed area on the opposite side (such as the top of the view rail between the model tree and the main area), not inside the sidebar itself (which disappears once collapsed). The collapsed state uses a directional arrow icon (`◀`/`▶`) paired with a Tooltip explaining its function.
+- **A panel is a page**: what would be a sidebar, such as the model library, is a page of the project (ADR 0172). It is opened beside the main page from the rail and closed from the bar of the page beside, so the way back to it is always the button on the rail, and no panel needs a collapse button of its own.
+- **A collapsible sidebar**: a sidebar that cannot be a page must support collapse/expand, and **the button that expands it must remain visible while collapsed**, placed in a fixed area outside the sidebar, not inside it (which disappears once collapsed). The collapsed state uses a directional arrow icon (`◀`/`▶`) paired with a Tooltip explaining its function.
 
 ---
 

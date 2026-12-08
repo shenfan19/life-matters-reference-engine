@@ -1,4 +1,3 @@
-import React, { useState, useRef } from 'react';
 import type { InputEvent } from '../../types';
 import { readJsonObject, isStringArray } from '../../core/savedState';
 import { spKey } from '../../core/projectStore';
@@ -237,25 +236,6 @@ export function xToInputEvents(x: number[], optimizerConfig: any, baseEvents: In
   return result;
 }
 
-export function useResize(initial: number, min = 150, max = 700, direction: 'right' | 'left' = 'right') {
-  const [width, setWidth] = useState(initial);
-  const wRef = useRef(width);
-  wRef.current = width;
-  function startDrag(e: React.MouseEvent) {
-    e.preventDefault();
-    const startX = e.clientX;
-    const startW = wRef.current;
-    const onMove = (ev: MouseEvent) => {
-      const delta = direction === 'right' ? ev.clientX - startX : startX - ev.clientX;
-      setWidth(Math.max(min, Math.min(max, startW + delta)));
-    };
-    const onUp = () => { document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); };
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
-  }
-  return { width, startDrag };
-}
-
 export const API_BASE = '/api';
 
 // The saved layout and last run of a project, with every field the readers use in the type they expect; a field of
@@ -274,6 +254,7 @@ export const readSP = (pid: string): any => {
   drop('railHidden', isStringArray);
   drop('sidePage', v => v === null || typeof v === 'string');
   drop('sideShare', v => typeof v === 'number' && v > 0 && v < 1);
+  drop('sideAt', v => v === 'left' || v === 'right');
   drop('inputEvents', v => Array.isArray(v) && v.every(isObj));
   drop('regimens', v => Array.isArray(v) && v.every(isObj));
   drop('simulationData', Array.isArray);

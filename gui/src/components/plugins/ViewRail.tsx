@@ -1,6 +1,6 @@
 // gui/src/components/plugins/ViewRail.tsx
-// A vertical strip between the model tree and the main area. Every page a project shows is a button on it: the views
-// that ship with the engine (Overview, Simulation, Optimization, the model editor) and the bundle plugins. Each project
+// A vertical strip at the left of a project. Every page a project shows is a button on it: the views
+// that ship with the engine (Models, Overview, Simulation, Optimization, the model editor) and the bundle plugins. Each project
 // chooses its own pages: the buttons can be dragged into any order, and the pages button at the foot of the strip, or
 // a right-click on the strip, lists every page by group with a tick to show or hide it. A right-click on a button
 // opens that page beside the main one, closes the page beside, or hides the button. The order, the hidden buttons and
@@ -13,7 +13,7 @@ import { Checkbox, Dropdown, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
 import {
   AppstoreAddOutlined, AppstoreOutlined, ApartmentOutlined, BarChartOutlined, BoxPlotOutlined, CloseOutlined, ClusterOutlined,
-  DotChartOutlined, FileTextOutlined, LeftOutlined, PictureOutlined, RightOutlined, TableOutlined, UserOutlined,
+  DotChartOutlined, FileTextOutlined, PictureOutlined, TableOutlined, UserOutlined,
 } from '@ant-design/icons';
 import type { getC } from '../../core/theme';
 import type { BundlePlugin } from './usePlugins';
@@ -69,10 +69,6 @@ interface Props {
   builderCloseLabel: string;
   builderLockedTip: string;
   onCloseBuilder: () => void;
-  // the model tree's collapse toggle
-  treeCollapsed: boolean;
-  onToggleTree: () => void;
-  treeToggleLabel: string;
   // the menus
   labels: { pages: string; reset: string; openBeside: string; closeBeside: string; hide: string };
   groupLabel: (group: string) => string;
@@ -85,7 +81,7 @@ const ViewRail: React.FC<Props> = ({
   builtins, plugins, order, hidden, onOrderChange, onHiddenChange, activeId, sideId,
   onSelectBuiltin, onSelectPlugin, onOpenBeside, onCloseBeside,
   builderOpen, builderCloseLabel, builderLockedTip, onCloseBuilder,
-  treeCollapsed, onToggleTree, treeToggleLabel, labels, groupLabel, c,
+  labels, groupLabel, c,
 }) => {
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropBefore, setDropBefore] = useState<string | null>(null);
@@ -219,17 +215,6 @@ const ViewRail: React.FC<Props> = ({
           background: c.panel, borderLeft: `1px solid ${c.border}`, borderRight: `1px solid ${c.border}`,
         }}
       >
-        <Tooltip title={treeToggleLabel} placement="right" styles={NO_POINTER}>
-          <button
-            onClick={onToggleTree}
-            aria-label={treeToggleLabel}
-            data-testid="view-rail-tree-toggle"
-            style={{ width: '100%', height: 24, padding: 0, border: 'none', outline: 'none', cursor: 'pointer', background: 'transparent', color: c.textMute, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-          >
-            {treeCollapsed ? <RightOutlined style={{ fontSize: 11 }} /> : <LeftOutlined style={{ fontSize: 11 }} />}
-          </button>
-        </Tooltip>
-
         {shown.map(i => {
           const isBuilder = i.id === 'builder';
           const locked = builderOpen && !isBuilder;

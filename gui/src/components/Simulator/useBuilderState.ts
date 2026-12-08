@@ -15,7 +15,7 @@ import { message, Modal } from 'antd';
 import type { ModelFile } from '../../types';
 import { API_BASE } from '../sim_tab/simUtils';
 
-type CenterTab = 'intro' | 'simulation' | 'optimization' | 'builder';
+import type { CenterTab } from '../../core/urlRoute';
 
 interface UseBuilderStateParams {
   scsMode: boolean;

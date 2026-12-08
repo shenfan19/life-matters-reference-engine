@@ -29,9 +29,9 @@ test.describe('feedback and reachable controls', () => {
     await expect(page.locator('.ant-message-notice')).toBeVisible({ timeout: 5_000 });
   });
 
-  test('the Run button can be clicked right after the pointer left the tree toggle', async ({ page }) => {
+  test('the Run button can be clicked right after the pointer left a rail button', async ({ page }) => {
     await openSimulation(page);
-    const toggle = (await page.getByTestId('view-rail-tree-toggle').boundingBox())!;
+    const toggle = (await page.getByTestId('center-tab-library').first().boundingBox())!;
     const run = (await page.getByTestId('sim-run-button').boundingBox())!;
     await page.mouse.move(toggle.x + toggle.width / 2, toggle.y + toggle.height / 2);
     await page.waitForTimeout(1200);

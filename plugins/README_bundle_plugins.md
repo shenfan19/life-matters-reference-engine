@@ -46,7 +46,7 @@ ui:
   icon: TableOutlined           # see the list below; default is AppstoreOutlined
   order: 40                     # position in the strip, small first; default is 1000
   group: analysis               # the group the page is listed under; default is other
-  model_selection: single       # 'multi' turns the model tree into checkboxes, see section 4
+  model_selection: single       # 'multi' turns the model library into checkboxes, see section 4
 ```
 
 Icons you can name in `ui.icon`: `ApartmentOutlined`, `AppstoreOutlined`, `BarChartOutlined`, `BoxPlotOutlined`, `ClusterOutlined`, `DotChartOutlined`, `FileTextOutlined`, `PictureOutlined`, `TableOutlined`, `UserOutlined`. Any other name falls back to `AppstoreOutlined`.
@@ -59,10 +59,10 @@ Plugins with `ui.type: none` or `component` are not shown in the strip.
 
 ## 3. How the GUI shows a bundle plugin
 
-- A vertical strip sits between the model tree and the main area. It holds one button for each page the project shows: Overview, Simulation, Optimization and the model editor first, then one button for each bundle plugin in the order of `ui.order`.
+- A vertical strip sits at the left of a project. It holds one button for each page the project shows: the model library, Overview, Simulation, Optimization and the model editor first, then one button for each bundle plugin in the order of `ui.order`.
 - Each project chooses its own pages. The button at the foot of the strip, or a right-click on the strip, lists every page under its group, Basic for the built-in views and then the groups of `ui.group`, with a tick to show or hide it.
-- Clicking a plugin button covers the main page with the plugin page in an iframe. The model tree stays visible and keeps its selection. Clicking one of the built-in buttons goes back.
-- A right-click on a button opens that page beside the main one. Both pages work at once, and the line between them is dragged to share the width. The page beside has a bar with its title, a button that swaps the two pages and a button that closes it. A plugin page beside the main one receives the same messages as on the main page.
+- Clicking a plugin button covers the main page with the plugin page in an iframe. The model library, a page of its own that a project shows beside the main page by default, stays where it is and keeps its selection. Clicking one of the built-in buttons goes back.
+- A right-click on a button opens that page beside the main one. Both pages work at once, and the line between them is dragged to share the width. The page beside has a bar with its title, a button that moves it to the other side, a button that swaps the two pages and a button that closes it. A plugin page beside the main one receives the same messages as on the main page.
 - A button shows its icon and a label of up to two lines, so a short `ui.title` reads best. The full title is the tooltip.
 - With no bundle plugin installed the strip shows only the built-in buttons.
 - The page is loaded from `/api/plugins/{id}/bundle/?theme=dark|light&lang=zh-CN`. The query string means a page opened on its own still knows the theme and language.
@@ -96,15 +96,15 @@ window.addEventListener('message', (e) => {
 
 `model.path` is the path of the model file relative to the models directory. Pass it to your backend to read the model, see section 6.
 
-**Several models.** A plugin that sets `ui.model_selection: multi` also gets the field `models`, a list of `{key, title, path}` in the order the models were ticked, and the model tree shows a checkbox on every model while the plugin view is open. `model` still holds the single selected model. Without `multi`, `models` is an empty list. `key` is what `POST /api/merge` and the other file routes take, and `path` is what `load_model` takes.
+**Several models.** A plugin that sets `ui.model_selection: multi` also gets the field `models`, a list of `{key, title, path}` in the order the models were ticked, and the model library shows a checkbox on every model while the plugin view is open; a plugin that needs this is best used with the library beside it. `model` still holds the single selected model. Without `multi`, `models` is an empty list. `key` is what `POST /api/merge` and the other file routes take, and `path` is what `load_model` takes.
 
 **Asking the host to tick models.** A plugin with `model_selection: multi` can send `{ type: 'lm-set-models', paths: ['references/.../a', 'references/.../b'] }` to its parent. The host ticks exactly those models in the tree, in that order, and answers with a new `lm-init`. A path may be written with or without the `.yaml` suffix, and a path that is not in the tree is skipped. The message is ignored for a plugin that did not ask for multi selection.
 
-**Filtering the tree and moving between plugins.** Any bundle page can send `{ type: 'lm-filter-models', paths: [...], label: 'Liver' }` to its parent. The model tree then shows only those models, opens the folders that hold them, and shows a bar with the label and a button that clears the filter. `paths` is a list of model paths with or without the `.yaml` suffix, and `paths: null` clears the filter. The filter stays when the user changes to another view. A page can also send `{ type: 'lm-open-plugin', id: 'model_compose' }` to switch to another bundle plugin, and models ticked in the tree stay ticked, so a page can find models, tick them and hand them to a plugin that works on them.
+**Filtering the tree and moving between plugins.** Any bundle page can send `{ type: 'lm-filter-models', paths: [...], label: 'Liver' }` to its parent. The model library then shows only those models, opens the folders that hold them, and shows a bar with the label and a button that clears the filter. `paths` is a list of model paths with or without the `.yaml` suffix, and `paths: null` clears the filter. The filter stays when the user changes to another view. A page can also send `{ type: 'lm-open-plugin', id: 'model_compose' }` to switch to another bundle plugin, and models ticked in the library stay ticked, so a page can find models, tick them and hand them to a plugin that works on them.
 
 **Button order.** A user can drag the plugin buttons into a different order, which the project remembers. `ui.order` only sets the order for buttons the user has not moved.
 
-**Two pages at once.** The model tree shows checkboxes while a plugin with `model_selection: multi` is on either page, and both pages receive the ticked models if both asked for them. `lm-open-plugin` from either page opens the plugin on the main page.
+**Two pages at once.** The model library shows checkboxes while a plugin with `model_selection: multi` is on either page, and both pages receive the ticked models if both asked for them. `lm-open-plugin` from either page opens the plugin on the main page.
 
 Follow the theme: the GUI has a dark and a light mode and a plugin page should look right in both. The template switches a `data-theme` attribute on `<html>` and define their colors as CSS variables.
 

@@ -15,20 +15,25 @@ test('model editor button, drag to reorder, right-click to show and hide', async
   await page.reload();
   await waitForTree(page);
 
-  // the editor is on the rail from the start, after the three views
-  expect((await order(page)).slice(0, 4)).toEqual(['intro', 'simulation', 'optimization', 'builder']);
+  // the editor is on the rail from the start, after the model library and the three views
+  expect((await order(page)).slice(0, 5)).toEqual(['library', 'intro', 'simulation', 'optimization', 'builder']);
+  // the model library is beside the editor, whatever page was beside before
+  await page.getByTestId('rail-slot-simulation').click({ button: 'right' });
+  await page.getByTestId('rail-beside-simulation').click();
   await page.getByTestId('view-rail-builder').click();
   await expect(page.getByTestId('view-rail-builder-close')).toBeVisible();
   await expect(page.getByTestId('center-tab-simulation')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('page-beside-library')).toBeVisible();
   await page.getByTestId('view-rail-builder-close').click();
   await expect(page.getByTestId('view-rail-builder-close')).toHaveCount(0);
+  await expect(page.getByTestId('page-beside-simulation')).toBeVisible();
 
   // drag Simulation above Overview
   await page.getByTestId('rail-slot-simulation').dragTo(page.getByTestId('rail-slot-intro'));
-  expect((await order(page)).slice(0, 2)).toEqual(['simulation', 'intro']);
+  expect((await order(page)).slice(0, 3)).toEqual(['library', 'simulation', 'intro']);
   await page.reload();
   await waitForTree(page);
-  expect((await order(page)).slice(0, 2)).toEqual(['simulation', 'intro']);
+  expect((await order(page)).slice(0, 3)).toEqual(['library', 'simulation', 'intro']);
 
   // right-click: hide Optimization, it leaves the rail and stays gone after a reload
   await page.getByTestId('plugin-rail-end').click({ button: 'right' });
@@ -44,5 +49,5 @@ test('model editor button, drag to reorder, right-click to show and hide', async
   await page.getByTestId('plugin-rail-end').click({ button: 'right' });
   await page.getByTestId('rail-menu-reset').click();
   await expect(page.getByTestId('center-tab-optimization')).toBeVisible();
-  expect((await order(page)).slice(0, 4)).toEqual(['intro', 'simulation', 'optimization', 'builder']);
+  expect((await order(page)).slice(0, 5)).toEqual(['library', 'intro', 'simulation', 'optimization', 'builder']);
 });

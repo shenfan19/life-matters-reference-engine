@@ -9,6 +9,7 @@ import { PLAN_COLORS } from '../sim_tab/simUtils';
 import { SimControlBar } from '../sim_tab/SimControlBar';
 import { OptControlBar } from '../opt_tab/OptControlBar';
 import { GlobalModelToolbar } from '../sim_tab/GlobalModelToolbar';
+import { ModelPicker } from '../sim_tab/ModelPicker';
 import { ReportButton } from '../sim_tab/ReportButton';
 import type { Core } from '../Simulator/useCore';
 import type { SimulationModule } from '../modules/simulation/useSimulationModule';
@@ -56,6 +57,11 @@ export function modelToolbarOf(core: Core, rightContent?: React.ReactNode) {
       onDownload={(o) => opt?.downloadModelYAML(o.flattenImports, o.withResults)}
       onReload={reloadModel}
       rightContent={rightContent}
+      picker={
+        <ModelPicker tree={core.storyTree} selectedKey={selectedKey} title={selectedModel?.title ?? null}
+          openedKeys={Object.keys(core.session.modelSessionsRef.current ?? {})}
+          onPick={key => core.handleSelect([key])} t={t} c={c as any} />
+      }
       scsMode={scsMode} autoSaveLocal={autoSaveLocal} onAutoSaveLocalChange={setAutoSaveLocal}
       t={t} c={c as any}
     />

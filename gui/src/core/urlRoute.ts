@@ -9,7 +9,7 @@
 // every path with index.html (Nginx try_files, Vite dev server), so nothing but this file decides
 // what a path means.
 
-export type CenterTab = 'intro' | 'simulation' | 'optimization' | 'builder';
+export type CenterTab = 'intro' | 'simulation' | 'optimization' | 'builder' | 'library';
 
 export type RouteTab = 'overview' | 'sim' | 'opt';
 

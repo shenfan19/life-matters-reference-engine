@@ -24,13 +24,14 @@ interface Params {
   railHidden: string[];
   sidePage: string | null;
   sideShare: number;
+  sideAt: 'left' | 'right';
   projectId: string;
 }
 
 export function useCorePersistedUI({
   storyTree, setExpandedKeys, expandedKeys, loadFileTree, loadFileContent,
   selectedKey, sessionReadyRef, sessionEditedRef,
-  mode, openSections, sectionWeights, railOrder, railHidden, sidePage, sideShare, projectId,
+  mode, openSections, sectionWeights, railOrder, railHidden, sidePage, sideShare, sideAt, projectId,
 }: Params) {
   // ── load tree on mount + restore selected model ──────────────────────────────
   useEffect(() => {
@@ -64,7 +65,7 @@ export function useCorePersistedUI({
     const current = readSP(projectId) || {};
     writeSP(projectId, {
       ...current, selectedKey, mode, openSections: [...openSections], sectionWeights, expandedKeys,
-      railOrder, railHidden, sidePage, sideShare,
+      railOrder, railHidden, sidePage, sideShare, sideAt,
     });
-  }, [selectedKey, mode, openSections, sectionWeights, expandedKeys, railOrder, railHidden, sidePage, sideShare]);
+  }, [selectedKey, mode, openSections, sectionWeights, expandedKeys, railOrder, railHidden, sidePage, sideShare, sideAt]);
 }

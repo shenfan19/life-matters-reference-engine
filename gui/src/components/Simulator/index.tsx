@@ -1,16 +1,18 @@
 // gui/src/components/Simulator/index.tsx
-// The shell of one project: model tree, view rail, the main page and the page beside it, and the dialogs. The views
+// The shell of one project: view rail, the main page and the page beside it, and the dialogs. The model library is a
+// page like the others (views/LibraryView.tsx); the shell holds what it shows, see libraryContext.ts. The views
 // themselves are registered in views/registry.ts; each brings its own module, and all of them work on the core
 // (useCore.ts), see ADR 0163. A page is a view or a bundle plugin; the project chooses which pages its rail shows and
 // may show a second page beside the main one (ADR 0170).
 
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { Input, Modal, Tooltip } from 'antd';
-import { CloseOutlined, SwapOutlined } from '@ant-design/icons';
+import { CloseOutlined, SwapOutlined, PicLeftOutlined, PicRightOutlined } from '@ant-design/icons';
 import type { SimulatorProps } from '../../types';
 import ViewRail from '../plugins/ViewRail';
 import PluginHost from '../plugins/PluginHost';
-import SimModelTree from '../sim_tab/SimModelTree';
+import type { SimModelTreeProps } from '../sim_tab/SimModelTree';
+import { ModelLibraryContext } from './libraryContext';
 import { useUrlSync } from './useUrlSync';
 import type { CenterTab } from '../../core/urlRoute';
 import { useCore } from './useCore';
@@ -24,30 +26,32 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
   const {
     reloadModel, pluginView, builderOpen, storyTree, selectedKey, setSelectedKey, centerTab, setCenterTab,
     setMode, loadFileContent, pluginViewId, setPluginViewId, bundlePlugins, setExpandedKeys, expandedKeys,
-    importFileRef, handleImportFile, builderUploadRef, handleBuilderUpload, leftCollapsed, leftW,
+    importFileRef, handleImportFile, builderUploadRef, handleBuilderUpload,
     SECTION_H, storyFilter, setStoryFilter, storyViewMode, setStoryViewMode, treeLoading, total,
     isDarkMode, c, t, handleSelect, handleTreeNodeClick, runningModelKey, runningModelTitle,
     navigateToRunning, builderCheckedFiles, toggleBuilderFile, openBuilder, setNewFileDialogOpen,
     setMergeDialogOpen, handleSplit, splitting, scsMode, sessionKeys, sessionModels, selectSessionModel,
-    clearSessionModel, startLeftDrag, closeBuilder, setLeftCollapsed, selectedModel, language,
+    clearSessionModel, closeBuilder, selectedModel, language,
     mergeDialogOpen, merging, handleMerge, mergeOutPath, setMergeOutPath, newFileDialogOpen, creatingFile,
     handleCreateFile, setNewFilePath, newFilePath,
-    railOrder, setRailOrder, railHidden, setRailHidden, sidePage, setSidePage, sideShare, setSideShare,
+    railOrder, setRailOrder, railHidden, setRailHidden, sidePage, setSidePage, sideShare, setSideShare, sideAt, setSideAt,
   } = core;
 
   // ── pages: the main one and the one beside it ─────────────────────────────────
-  // The main page is the open plugin or else centerTab. The page beside is a view or a plugin; it is not drawn while
-  // the model editor is open, and never the editor itself.
+  // The main page is the open plugin or else centerTab. The page beside is a view or a plugin, never the model editor.
+  // While the editor is open the model library is beside it, because the files the editor works on are ticked there;
+  // the page the project keeps beside comes back when the editor closes.
   const mainPage = pluginView?.id ?? centerTab;
-  const sidePlugin = sidePage ? bundlePlugins.find(p => p.id === sidePage) ?? null : null;
-  const sideView = sidePage && !sidePlugin && sidePage !== 'builder' ? getView(sidePage) : undefined;
-  const showSide = !builderOpen && sidePage !== null && sidePage !== mainPage && (!!sidePlugin || !!sideView?.component);
+  const side = builderOpen ? 'library' : sidePage;
+  const sidePlugin = side ? bundlePlugins.find(p => p.id === side) ?? null : null;
+  const sideView = side && !sidePlugin && side !== 'builder' ? getView(side) : undefined;
+  const showSide = side !== null && side !== mainPage && (!!sidePlugin || !!sideView?.component);
   // a plugin named beside that the backend no longer lists is let go once the list is known
   useEffect(() => {
     if (sidePage && bundlePlugins.length > 0 && !sidePlugin && !getView(sidePage)) setSidePage(null);
   }, [sidePage, sidePlugin, bundlePlugins.length, setSidePage]);
   // a view shown beside is not drawn a second time under a plugin on the main page
-  const ActiveView = pluginView && showSide && sidePage === centerTab ? undefined : getView(centerTab)?.component;
+  const ActiveView = pluginView && showSide && side === centerTab ? undefined : getView(centerTab)?.component;
 
   const showMain = useCallback((id: string) => {
     if (bundlePlugins.some(p => p.id === id)) { setPluginViewId(id); return; }
@@ -80,7 +84,10 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
     const box = pagesRef.current?.getBoundingClientRect();
     if (!box) return;
     setSharing(true);
-    const onMove = (ev: MouseEvent) => setSideShare(Math.min(0.8, Math.max(0.2, (box.right - ev.clientX) / box.width)));
+    const onMove = (ev: MouseEvent) => {
+      const share = sideAt === 'left' ? (ev.clientX - box.left) / box.width : (box.right - ev.clientX) / box.width;
+      setSideShare(Math.min(0.8, Math.max(0.2, share)));
+    };
     const onUp = () => { setSharing(false); document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); };
     document.addEventListener('mousemove', onMove);
     document.addEventListener('mouseup', onUp);
@@ -166,59 +173,33 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
     if (bundlePlugins.some(p => p.id === id)) setPluginViewId(id);
   }, [bundlePlugins]);
 
+  // what the model library page shows, wherever it is
+  const libraryProps: SimModelTreeProps = {
+    SECTION_H,
+    storyTree: displayTree, storyFilter, setStoryFilter,
+    filterLabel: pluginFilter?.label ?? null, filterCount: pluginFilter?.keys.size ?? 0, onClearFilter: clearPluginFilter,
+    storyViewMode, setStoryViewMode, expandedKeys, setExpandedKeys,
+    selectedKey, treeLoading, total, isDarkMode, c, t,
+    loadFileContent, handleSelect, handleTreeNodeClick,
+    runningModelKey, runningModelTitle, onNavigateToRunning: navigateToRunning,
+    builderMode: builderOpen, builderCheckedFiles, onToggleBuilderFile: toggleBuilderFile, onOpenBuilder: openBuilder,
+    onNewFile: () => setNewFileDialogOpen(true), onMergeFiles: () => setMergeDialogOpen(true),
+    onSplitFile: handleSplit, splitting,
+    onImportFile: () => importFileRef.current?.click(), onBuilderUpload: () => builderUploadRef.current?.click(),
+    scsMode, sessionKeys, onReloadModel: reloadModel,
+    multiSelectMode, multiCheckedKeys: multiChecked,
+    onToggleMultiChecked: key => setMultiChecked(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]),
+    onClearMultiChecked: () => setMultiChecked([]),
+    sessionModels, onSelectSessionModel: selectSessionModel, onClearSessionModel: clearSessionModel,
+  };
+
   return (
+    <ModelLibraryContext.Provider value={libraryProps}>
     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
       {/* Hidden file inputs */}
       <input ref={importFileRef} type="file" accept=".yaml,.yml" style={{ display: 'none' }} onChange={handleImportFile} />
       <input ref={builderUploadRef} type="file" accept=".yaml,.yml" style={{ display: 'none' }} onChange={handleBuilderUpload} />
       <div style={{ flex: 1, width: '100%', minWidth: 0, display: 'flex', overflow: 'hidden' }}>
-
-        {!leftCollapsed && <SimModelTree
-          width={leftW} SECTION_H={SECTION_H}
-          storyTree={displayTree} storyFilter={storyFilter} setStoryFilter={setStoryFilter}
-          filterLabel={pluginFilter?.label ?? null} filterCount={pluginFilter?.keys.size ?? 0} onClearFilter={clearPluginFilter}
-          storyViewMode={storyViewMode} setStoryViewMode={setStoryViewMode}
-          expandedKeys={expandedKeys} setExpandedKeys={setExpandedKeys}
-          selectedKey={selectedKey}
-          treeLoading={treeLoading}
-          total={total}
-          isDarkMode={isDarkMode} c={c} t={t}
-          loadFileContent={loadFileContent}
-          handleSelect={handleSelect}
-          handleTreeNodeClick={handleTreeNodeClick}
-          runningModelKey={runningModelKey}
-          runningModelTitle={runningModelTitle}
-          onNavigateToRunning={navigateToRunning}
-          builderMode={builderOpen}
-          builderCheckedFiles={builderCheckedFiles}
-          onToggleBuilderFile={toggleBuilderFile}
-          onOpenBuilder={openBuilder}
-          onNewFile={() => setNewFileDialogOpen(true)}
-          onMergeFiles={() => setMergeDialogOpen(true)}
-          onSplitFile={handleSplit}
-          splitting={splitting}
-          onImportFile={() => importFileRef.current?.click()}
-          onBuilderUpload={() => builderUploadRef.current?.click()}
-          scsMode={scsMode}
-          sessionKeys={sessionKeys}
-          onReloadModel={reloadModel}
-          multiSelectMode={multiSelectMode}
-          multiCheckedKeys={multiChecked}
-          onToggleMultiChecked={key => setMultiChecked(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key])}
-          onClearMultiChecked={() => setMultiChecked([])}
-          sessionModels={sessionModels}
-          onSelectSessionModel={selectSessionModel}
-          onClearSessionModel={clearSessionModel}
-        />}
-
-        {!leftCollapsed && (
-          <div
-            onMouseDown={startLeftDrag}
-            style={{ width: 4, flexShrink: 0, cursor: 'col-resize', background: 'transparent', transition: 'background 0.15s' }}
-            onMouseEnter={e => { e.currentTarget.style.background = `${c.primary}55`; }}
-            onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
-          />
-        )}
 
         <ViewRail
           builtins={railViews().map(v => ({ key: v.id, label: t(v.labelKey), icon: v.icon }))}
@@ -226,7 +207,7 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
           order={railOrder} hidden={railHidden}
           onOrderChange={setRailOrder} onHiddenChange={setRailHidden}
           activeId={pluginView?.id ?? (builderOpen ? 'builder' : centerTab)}
-          sideId={sidePage}
+          sideId={side}
           onSelectBuiltin={selectPage}
           onSelectPlugin={selectPage}
           onOpenBeside={openBeside}
@@ -235,9 +216,6 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
           builderCloseLabel={t('sim.builder.close_edit')}
           builderLockedTip={t('sim.builder.tab_locked')}
           onCloseBuilder={closeBuilder}
-          treeCollapsed={leftCollapsed}
-          onToggleTree={() => setLeftCollapsed(v => !v)}
-          treeToggleLabel={leftCollapsed ? t('sim.builder.expand_lib') : t('sim.builder.collapse_lib')}
           labels={{
             pages: t('sim.rail.pages'), reset: t('sim.rail.reset'), openBeside: t('sim.rail.open_beside'),
             closeBeside: t('sim.rail.close_beside'), hide: t('sim.rail.hide'),
@@ -246,7 +224,7 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
           c={c}
         />
 
-        <div ref={pagesRef} data-testid="page-area" style={{ flex: 1, minWidth: 0, display: 'flex', overflow: 'hidden' }}>
+        <div ref={pagesRef} data-testid="page-area" data-side-at={sideAt} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: sideAt === 'left' ? 'row-reverse' : 'row', overflow: 'hidden' }}>
           <div data-testid="page-main" style={{ flex: showSide ? 1 - sideShare : 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
             {/* A plugin view covers the whole main page; the view below stays mounted underneath */}
             {pluginView && (
@@ -275,17 +253,25 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
                 onMouseEnter={e => { e.currentTarget.style.background = `${c.primary}55`; }}
                 onMouseLeave={e => { e.currentTarget.style.background = c.border; }}
               />
-              <div data-testid={`page-beside-${sidePage}`} style={{ flex: sideShare, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+              <div data-testid={`page-beside-${side}`} style={{ flex: sideShare, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
                 <div style={{ height: 24, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 4, padding: '0 4px 0 8px', background: c.panel, borderBottom: `1px solid ${c.border}`, fontSize: 12, color: c.textSec }}>
                   <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {sidePlugin ? sidePlugin.title : t(sideView!.labelKey)}
                   </span>
+                  <Tooltip title={sideAt === 'left' ? t('sim.rail.to_right') : t('sim.rail.to_left')}>
+                    <button data-testid="page-side-flip" aria-label={sideAt === 'left' ? t('sim.rail.to_right') : t('sim.rail.to_left')}
+                      onClick={() => setSideAt(sideAt === 'left' ? 'right' : 'left')} style={besideBtn(c)}>
+                      {sideAt === 'left' ? <PicRightOutlined /> : <PicLeftOutlined />}
+                    </button>
+                  </Tooltip>
+                  {!builderOpen && <>
                   <Tooltip title={t('sim.rail.swap')}>
                     <button data-testid="page-swap" aria-label={t('sim.rail.swap')} onClick={swapPages} style={besideBtn(c)}><SwapOutlined /></button>
                   </Tooltip>
                   <Tooltip title={t('sim.rail.close_beside')}>
                     <button data-testid="page-beside-close" aria-label={t('sim.rail.close_beside')} onClick={() => setSidePage(null)} style={besideBtn(c)}><CloseOutlined /></button>
                   </Tooltip>
+                  </>}
                 </div>
                 <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
                   {sidePlugin
@@ -372,6 +358,7 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
       </Modal>
 
     </div>
+    </ModelLibraryContext.Provider>
   );
 };
 
