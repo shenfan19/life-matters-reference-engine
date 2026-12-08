@@ -9,6 +9,8 @@ export interface BundlePlugin {
   title: string;
   icon?: string;
   order: number;
+  // ui.group: the group the plugin is listed under when a project chooses its pages; 'other' when not given
+  group: string;
   // 'multi' makes the model tree show checkboxes while this plugin is open, and the page gets every checked model
   modelSelection: 'single' | 'multi';
 }
@@ -29,6 +31,7 @@ export function usePlugins(): BundlePlugin[] {
             title: m.ui.title || m.name || m.id,
             icon: m.ui.icon,
             order: typeof m.ui.order === 'number' ? m.ui.order : 1000,
+            group: typeof m.ui.group === 'string' && m.ui.group.trim() ? m.ui.group.trim() : 'other',
             modelSelection: m.ui.model_selection === 'multi' ? 'multi' : 'single',
           }))
           .sort((a: BundlePlugin, b: BundlePlugin) => a.order - b.order || a.title.localeCompare(b.title));

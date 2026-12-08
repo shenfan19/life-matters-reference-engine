@@ -1,10 +1,12 @@
 // gui/src/components/Simulator/index.tsx
-// The shell of the simulator workbench: model tree, view rail, plugin host and the dialogs. The views
+// The shell of one project: model tree, view rail, the main page and the page beside it, and the dialogs. The views
 // themselves are registered in views/registry.ts; each brings its own module, and all of them work on the core
-// (useCore.ts), see ADR 0163.
+// (useCore.ts), see ADR 0163. A page is a view or a bundle plugin; the project chooses which pages its rail shows and
+// may show a second page beside the main one (ADR 0170).
 
-import React, { useState, useMemo, useRef, useCallback } from 'react';
-import { Input, Modal } from 'antd';
+import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
+import { Input, Modal, Tooltip } from 'antd';
+import { CloseOutlined, SwapOutlined } from '@ant-design/icons';
 import type { SimulatorProps } from '../../types';
 import ViewRail from '../plugins/ViewRail';
 import PluginHost from '../plugins/PluginHost';
@@ -29,15 +31,69 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
     setMergeDialogOpen, handleSplit, splitting, scsMode, sessionKeys, sessionModels, selectSessionModel,
     clearSessionModel, startLeftDrag, closeBuilder, setLeftCollapsed, selectedModel, language,
     mergeDialogOpen, merging, handleMerge, mergeOutPath, setMergeOutPath, newFileDialogOpen, creatingFile,
-    handleCreateFile, setNewFilePath, newFilePath
+    handleCreateFile, setNewFilePath, newFilePath,
+    railOrder, setRailOrder, railHidden, setRailHidden, sidePage, setSidePage, sideShare, setSideShare,
   } = core;
-  const ActiveView = getView(centerTab)?.component;
+
+  // ── pages: the main one and the one beside it ─────────────────────────────────
+  // The main page is the open plugin or else centerTab. The page beside is a view or a plugin; it is not drawn while
+  // the model editor is open, and never the editor itself.
+  const mainPage = pluginView?.id ?? centerTab;
+  const sidePlugin = sidePage ? bundlePlugins.find(p => p.id === sidePage) ?? null : null;
+  const sideView = sidePage && !sidePlugin && sidePage !== 'builder' ? getView(sidePage) : undefined;
+  const showSide = !builderOpen && sidePage !== null && sidePage !== mainPage && (!!sidePlugin || !!sideView?.component);
+  // a plugin named beside that the backend no longer lists is let go once the list is known
+  useEffect(() => {
+    if (sidePage && bundlePlugins.length > 0 && !sidePlugin && !getView(sidePage)) setSidePage(null);
+  }, [sidePage, sidePlugin, bundlePlugins.length, setSidePage]);
+  // a view shown beside is not drawn a second time under a plugin on the main page
+  const ActiveView = pluginView && showSide && sidePage === centerTab ? undefined : getView(centerTab)?.component;
+
+  const showMain = useCallback((id: string) => {
+    if (bundlePlugins.some(p => p.id === id)) { setPluginViewId(id); return; }
+    setPluginViewId(null);
+    if (id === 'builder') { if (!builderOpen) openBuilder(); return; }
+    setCenterTab(id as CenterTab);
+    if (id === 'simulation') setMode('sim');
+    if (id === 'optimization') setMode('opt');
+  }, [bundlePlugins, builderOpen, openBuilder, setPluginViewId, setCenterTab, setMode]);
+  // choosing the page shown beside makes it the main page, and the main page goes beside
+  const selectPage = useCallback((id: string) => {
+    if (id === sidePage && !builderOpen) setSidePage(mainPage === 'builder' ? null : mainPage);
+    showMain(id);
+  }, [sidePage, builderOpen, mainPage, showMain, setSidePage]);
+  const openBeside = useCallback((id: string) => {
+    if (id !== 'builder' && id !== mainPage) setSidePage(id);
+  }, [mainPage, setSidePage]);
+  const swapPages = useCallback(() => {
+    if (!sidePage) return;
+    const next = mainPage;
+    showMain(sidePage);
+    setSidePage(next);
+  }, [sidePage, mainPage, showMain, setSidePage]);
+
+  // the line between the two pages is dragged to share the width; a cover keeps the iframes from taking the pointer
+  const pagesRef = useRef<HTMLDivElement>(null);
+  const [sharing, setSharing] = useState(false);
+  const startShareDrag = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const box = pagesRef.current?.getBoundingClientRect();
+    if (!box) return;
+    setSharing(true);
+    const onMove = (ev: MouseEvent) => setSideShare(Math.min(0.8, Math.max(0.2, (box.right - ev.clientX) / box.width)));
+    const onUp = () => { setSharing(false); document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  };
 
 
   // ── render ────────────────────────────────────────────────────────────────────
   // ── multi-select for plugins that ask for it (ui.model_selection: multi) ──────
   const [multiChecked, setMultiChecked] = useState<string[]>([]);
-  const multiSelectMode = pluginView?.modelSelection === 'multi' && !builderOpen;
+  // the tree shows checkboxes while a plugin that asked for several models is on either page; the address bar
+  // carries the ticked models only for the main page
+  const mainMulti = pluginView?.modelSelection === 'multi' && !builderOpen;
+  const multiSelectMode = mainMulti || (showSide && sidePlugin?.modelSelection === 'multi');
   // every model leaf of the tree by key, for the plugin that asked for several models
   const modelLeaves = useMemo(() => {
     const leaves = new Map<string, { key: string; title: string; path: string }>();
@@ -62,13 +118,14 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
     });
     setMultiChecked(keys);
   }, [multiSelectMode, modelLeaves]);
-  const checkedPaths = useMemo(() => checkedModels.map(m => m.path), [checkedModels]);
+  const checkedPaths = useMemo(() => (mainMulti ? checkedModels.map(m => m.path) : []), [mainMulti, checkedModels]);
   useUrlSync({
     selectedKey, setSelectedKey, centerTab, setCenterTab, setMode, loadFileContent,
     pluginViewId, setPluginViewId, knownPluginIds: bundlePlugins.map(p => p.id),
     checkedPaths, applyCheckedPaths: setCheckedByPaths,
-    canApplyChecked: multiSelectMode && modelLeaves.size > 0,
-    paused: builderOpen,
+    canApplyChecked: mainMulti && modelLeaves.size > 0,
+    paused: builderOpen || !core.focused,
+    projectId: core.projectId,
   });
 
   // A plugin may ask the tree to show only some models, for example the models found for an organ.
@@ -166,15 +223,14 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
         <ViewRail
           builtins={railViews().map(v => ({ key: v.id, label: t(v.labelKey), icon: v.icon }))}
           plugins={bundlePlugins}
+          order={railOrder} hidden={railHidden}
+          onOrderChange={setRailOrder} onHiddenChange={setRailHidden}
           activeId={pluginView?.id ?? (builderOpen ? 'builder' : centerTab)}
-          onSelectBuiltin={key => {
-            setPluginViewId(null);
-            if (key === 'builder') { if (!builderOpen) openBuilder(); return; }
-            setCenterTab(key as CenterTab);
-            if (key === 'simulation') setMode('sim');
-            if (key === 'optimization') setMode('opt');
-          }}
-          onSelectPlugin={setPluginViewId}
+          sideId={sidePage}
+          onSelectBuiltin={selectPage}
+          onSelectPlugin={selectPage}
+          onOpenBeside={openBeside}
+          onCloseBeside={() => setSidePage(null)}
           builderOpen={builderOpen}
           builderCloseLabel={t('sim.builder.close_edit')}
           builderLockedTip={t('sim.builder.tab_locked')}
@@ -182,38 +238,75 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
           treeCollapsed={leftCollapsed}
           onToggleTree={() => setLeftCollapsed(v => !v)}
           treeToggleLabel={leftCollapsed ? t('sim.builder.expand_lib') : t('sim.builder.collapse_lib')}
-          menuTitle={t('sim.rail.menu_title')}
-          menuResetLabel={t('sim.rail.reset')}
+          labels={{
+            pages: t('sim.rail.pages'), reset: t('sim.rail.reset'), openBeside: t('sim.rail.open_beside'),
+            closeBeside: t('sim.rail.close_beside'), hide: t('sim.rail.hide'),
+          }}
+          groupLabel={g => { const key = `sim.rail.group.${g}`; const s = t(key); return s === key ? g : s; }}
           c={c}
         />
 
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
+        <div ref={pagesRef} data-testid="page-area" style={{ flex: 1, minWidth: 0, display: 'flex', overflow: 'hidden' }}>
+          <div data-testid="page-main" style={{ flex: showSide ? 1 - sideShare : 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
+            {/* A plugin view covers the whole main page; the view below stays mounted underneath */}
+            {pluginView && (
+              <PluginHost
+                pluginId={pluginView.id}
+                title={pluginView.title}
+                selectedModel={selectedModel}
+                checkedModels={mainMulti ? checkedModels : undefined}
+                onSetModels={setCheckedByPaths}
+                onFilterModels={filterByPaths}
+                onOpenPlugin={openPlugin}
+                isDarkMode={isDarkMode}
+                language={language}
+                c={c}
+              />
+            )}
+            {ActiveView && <ActiveView core={core} />}
+          </div>
 
-          {/* A plugin view covers the whole main area; the workbench below stays mounted underneath */}
-          {pluginView && (
-            <PluginHost
-              pluginId={pluginView.id}
-              title={pluginView.title}
-              selectedModel={selectedModel}
-              checkedModels={checkedModels}
-              onSetModels={setCheckedByPaths}
-              onFilterModels={filterByPaths}
-              onOpenPlugin={openPlugin}
-              isDarkMode={isDarkMode}
-              language={language}
-              c={c}
-            />
+          {showSide && (
+            <>
+              <div
+                onMouseDown={startShareDrag}
+                data-testid="page-gutter"
+                style={{ width: 4, flexShrink: 0, cursor: 'col-resize', background: c.border }}
+                onMouseEnter={e => { e.currentTarget.style.background = `${c.primary}55`; }}
+                onMouseLeave={e => { e.currentTarget.style.background = c.border; }}
+              />
+              <div data-testid={`page-beside-${sidePage}`} style={{ flex: sideShare, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                <div style={{ height: 24, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 4, padding: '0 4px 0 8px', background: c.panel, borderBottom: `1px solid ${c.border}`, fontSize: 12, color: c.textSec }}>
+                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {sidePlugin ? sidePlugin.title : t(sideView!.labelKey)}
+                  </span>
+                  <Tooltip title={t('sim.rail.swap')}>
+                    <button data-testid="page-swap" aria-label={t('sim.rail.swap')} onClick={swapPages} style={besideBtn(c)}><SwapOutlined /></button>
+                  </Tooltip>
+                  <Tooltip title={t('sim.rail.close_beside')}>
+                    <button data-testid="page-beside-close" aria-label={t('sim.rail.close_beside')} onClick={() => setSidePage(null)} style={besideBtn(c)}><CloseOutlined /></button>
+                  </Tooltip>
+                </div>
+                <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
+                  {sidePlugin
+                    ? <PluginHost
+                        pluginId={sidePlugin.id}
+                        title={sidePlugin.title}
+                        selectedModel={selectedModel}
+                        checkedModels={sidePlugin.modelSelection === 'multi' ? checkedModels : undefined}
+                        onSetModels={setCheckedByPaths}
+                        onFilterModels={filterByPaths}
+                        onOpenPlugin={openPlugin}
+                        isDarkMode={isDarkMode}
+                        language={language}
+                        c={c}
+                      />
+                    : React.createElement(sideView!.component, { core })}
+                </div>
+              </div>
+            </>
           )}
-
-          
-          {ActiveView && <ActiveView core={core} />}
-
-          
-
-          
-
-          
-
+          {sharing && <div style={{ position: 'fixed', inset: 0, zIndex: 1000, cursor: 'col-resize' }} />}
         </div>
       </div>
 
@@ -281,5 +374,10 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
     </div>
   );
 };
+
+const besideBtn = (c: { textMute: string }): React.CSSProperties => ({
+  width: 20, height: 20, padding: 0, border: 'none', outline: 'none', cursor: 'pointer', borderRadius: 3,
+  background: 'transparent', color: c.textMute, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11,
+});
 
 export default Simulator;

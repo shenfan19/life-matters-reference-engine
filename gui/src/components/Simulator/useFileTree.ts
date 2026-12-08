@@ -13,7 +13,7 @@ import { message } from 'antd';
 import type { Dispatch, SetStateAction } from 'react';
 import type { DataNode, ModelFile } from '../../types';
 import { API_BASE, readSP } from '../sim_tab/simUtils';
-import { getInitialRoute } from '../../core/urlRoute';
+import { routeFor } from '../../core/projectStore';
 
 interface UseFileTreeParams {
   storyTree: DataNode[];
@@ -24,20 +24,31 @@ interface UseFileTreeParams {
   onModelSelect: (model: ModelFile | null) => void;
   setCenterTab: (tab: 'intro' | 'simulation' | 'optimization' | 'builder') => void;
   t: (key: string, params?: Record<string, string | number>) => string;
+  projectId: string;
+}
+
+// The model tree is the same for every project. Projects that open together ask for it at once; they share
+// one request instead of each walking the library.
+let treeRequest: Promise<any> | null = null;
+function fetchTree(): Promise<any> {
+  if (!treeRequest) {
+    treeRequest = fetch(`${API_BASE}/files`).then(r => r.json()).finally(() => { treeRequest = null; });
+  }
+  return treeRequest;
 }
 
 export function useFileTree({
   storyTree, setStoryTree, setExpandedKeys, setLoadedModels,
-  setConfirmedModel, onModelSelect, setCenterTab, t,
+  setConfirmedModel, onModelSelect, setCenterTab, t, projectId,
 }: UseFileTreeParams) {
   const [treeLoading, setTreeLoading] = useState(false);
-  const [selectedKey, setSelectedKey] = useState<string | null>(() => getInitialRoute()?.key ?? readSP()?.selectedKey ?? null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(() => routeFor(projectId)?.key ?? readSP(projectId)?.selectedKey ?? null);
   const [runningModelKey, setRunningModelKey] = useState<string | null>(null);
 
   const loadFileTree = async () => {
     setTreeLoading(true);
     try {
-      const result = await fetch(`${API_BASE}/files`).then(r => r.json());
+      const result = await fetchTree();
       if (result.success) {
         const convert = (items: any[]): DataNode[] => items.map(item => {
           const titleStr = item.type === 'file' ? item.title.replace(/\.ya?ml$/, '') : item.title;

@@ -1,5 +1,5 @@
 // The view rail: the model editor is a button on it, the buttons can be dragged into another order,
-// and a right-click lists them with a tick each to show or hide them. Both are remembered (ADR 0163).
+// and a right-click lists them with a tick each to show or hide them. Both are remembered with the project (ADR 0163, 0170).
 
 import { test, expect, type Page } from '@playwright/test';
 import { waitForTree } from './helpers';
@@ -11,7 +11,7 @@ test('model editor button, drag to reorder, right-click to show and hide', async
   test.setTimeout(240_000);
   await page.goto('/');
   await waitForTree(page);
-  await page.evaluate(() => { localStorage.removeItem('lm_rail_order'); localStorage.removeItem('lm_rail_hidden'); });
+  await page.evaluate(() => localStorage.clear());
   await page.reload();
   await waitForTree(page);
 
@@ -31,7 +31,7 @@ test('model editor button, drag to reorder, right-click to show and hide', async
   expect((await order(page)).slice(0, 2)).toEqual(['simulation', 'intro']);
 
   // right-click: hide Optimization, it leaves the rail and stays gone after a reload
-  await page.getByTestId('view-rail').click({ button: 'right', position: { x: 40, y: 600 } });
+  await page.getByTestId('plugin-rail-end').click({ button: 'right' });
   await page.getByTestId('rail-menu-optimization').click();
   await expect(page.getByTestId('rail-menu-optimization')).toBeVisible();   // the menu stays open for more ticks
   await expect(page.getByTestId('center-tab-optimization')).toHaveCount(0);
@@ -41,7 +41,7 @@ test('model editor button, drag to reorder, right-click to show and hide', async
   await expect(page.getByTestId('center-tab-optimization')).toHaveCount(0);
 
   // reset brings back the order and the hidden button
-  await page.getByTestId('view-rail').click({ button: 'right', position: { x: 40, y: 600 } });
+  await page.getByTestId('plugin-rail-end').click({ button: 'right' });
   await page.getByTestId('rail-menu-reset').click();
   await expect(page.getByTestId('center-tab-optimization')).toBeVisible();
   expect((await order(page)).slice(0, 4)).toEqual(['intro', 'simulation', 'optimization', 'builder']);

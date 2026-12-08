@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { DataNode, ModelFile } from '../../types';
 import { readSP, writeSP } from '../sim_tab/simUtils';
-import { getInitialRoute } from '../../core/urlRoute';
+import { routeFor } from '../../core/projectStore';
 
 interface Params {
   storyTree: DataNode[];
@@ -19,19 +19,25 @@ interface Params {
   mode: string;
   openSections: Set<string>;
   sectionWeights: Record<string, number>;
+  // the pages of the project: the order of the rail, the buttons hidden from it, the page beside the main one
+  railOrder: string[];
+  railHidden: string[];
+  sidePage: string | null;
+  sideShare: number;
+  projectId: string;
 }
 
 export function useCorePersistedUI({
   storyTree, setExpandedKeys, expandedKeys, loadFileTree, loadFileContent,
   selectedKey, sessionReadyRef, sessionEditedRef,
-  mode, openSections, sectionWeights,
+  mode, openSections, sectionWeights, railOrder, railHidden, sidePage, sideShare, projectId,
 }: Params) {
   // ── load tree on mount + restore selected model ──────────────────────────────
   useEffect(() => {
     if (storyTree.length === 0) loadFileTree();
   }, []);
 
-  const [firstKey] = useState<string | null>(() => getInitialRoute()?.key ?? readSP()?.selectedKey ?? null);
+  const [firstKey] = useState<string | null>(() => routeFor(projectId)?.key ?? readSP(projectId)?.selectedKey ?? null);
   const initialSelectedKey = useRef<string | null>(firstKey);
   useEffect(() => {
     if (storyTree.length === 0) return;
@@ -53,9 +59,12 @@ export function useCorePersistedUI({
     sessionEditedRef.current = false;
   }, [selectedKey]);
 
-  // ── persist global UI state (selection, mode, layout) ────────────────────────
+  // ── persist the UI state of the project (selection, mode, layout, pages) ────────────────────────
   useEffect(() => {
-    const current = readSP() || {};
-    writeSP({ ...current, selectedKey, mode, openSections: [...openSections], sectionWeights, expandedKeys });
-  }, [selectedKey, mode, openSections, sectionWeights, expandedKeys]);
+    const current = readSP(projectId) || {};
+    writeSP(projectId, {
+      ...current, selectedKey, mode, openSections: [...openSections], sectionWeights, expandedKeys,
+      railOrder, railHidden, sidePage, sideShare,
+    });
+  }, [selectedKey, mode, openSections, sectionWeights, expandedKeys, railOrder, railHidden, sidePage, sideShare]);
 }

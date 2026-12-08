@@ -16,4 +16,5 @@ ui:
   title: Body Map
   icon: UserOutlined
   order: 25
+  group: model
   model_selection: multi

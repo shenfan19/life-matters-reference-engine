@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import type { CSSProperties } from 'react';
 import { ConfigProvider, App as AntdApp, theme, Popover, Tooltip, Button } from 'antd';
-import { readJsonObject, isStringArray, takeSetAsideNotice, discardSetAsideState, restoreSetAsideState } from './core/savedState';
+import { readJsonObject, takeSetAsideNotice, discardSetAsideState, restoreSetAsideState } from './core/savedState';
 import {
   SunOutlined, MoonOutlined,
   LoadingOutlined,
@@ -10,6 +10,8 @@ import {
 } from '@ant-design/icons';
 
 // ─── Font size ────────────────────────────────────────────────────────────────
+import { DensityContext, DEFAULT_FONT_SIZE, FONT_FAMILY, type Density } from './core/density';
+
 const FONT_SIZE_MIN = 12;
 const FONT_SIZE_MAX = 20;
 
@@ -50,8 +52,7 @@ const CardPulseIcon = ({ size = 16, color = 'currentColor' }: { size?: number | 
 );
 void CardPulseIcon; // not yet wired into any nav/branding element — kept for the LM Game identity use described above
 
-import Simulator from './components/Simulator';
-import type { SimulationState, ModelFile, DataNode } from './types';
+import Workbench, { type FocusedStatus } from './components/Workbench/Workbench';
 import { useI18n, type Language } from './core/i18n';
 
 // ─── Color tokens ─────────────────────────────────────────────────────────────
@@ -72,20 +73,13 @@ const C = {
 };
 
 
-const initialSimulationState: SimulationState = {
-  status: 'idle', progress: 0, currentStep: 0, totalSteps: 1440,
-  simulationData: [], dataPerRun: [], inputParams: {}, stateVariables: {}, sessionId: '',
-  simStartDate: '2026-01-01', simEndDate: '2026-12-31', stepValue: 1, stepUnit: 'hour',
-  optStepValue: 1, optStepUnit: 'hour',
-  batchSize: 10, updateInterval: 50, simRuns: 1, mcSeed: null, sessionSeed: 0,
-  optMcRuns: 1, optMcSeed: null,
-};
 
 // ─── Top title bar ────────────────────────────────────────────────────────────
-function TitleBar({ isDarkMode, onToggleDark, language, onLanguage, fontSize, onFontSize, c, t, onAbout }: {
+function TitleBar({ isDarkMode, onToggleDark, language, onLanguage, fontSize, onFontSize, density, onDensity, c, t, onAbout }: {
   isDarkMode: boolean; onToggleDark: () => void;
   language: string; onLanguage: (l: Language) => void;
   fontSize: number; onFontSize: (n: number) => void;
+  density: Density; onDensity: (d: Density) => void;
   c: typeof C.light; t: (k: string) => string;
   onAbout: () => void;
 }) {
@@ -94,16 +88,16 @@ function TitleBar({ isDarkMode, onToggleDark, language, onLanguage, fontSize, on
 
   return (
     <div style={{
-      minHeight: 44, flexShrink: 0,
+      minHeight: density === 'compact' ? 30 : 44, flexShrink: 0,
       borderBottom: `1px solid ${c.border}`,
       background: c.panel,
       display: 'flex', alignItems: 'center',
-      padding: '6px 16px', gap: 0,
+      padding: density === 'compact' ? '2px 10px' : '6px 16px', gap: 0,
       userSelect: 'none',
     }}>
       {/* Logo wordmark */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginRight: 20, marginTop: 2, marginBottom: 2, userSelect: 'none' }}>
-        <HeartPulseIcon size={28} />
+      <div style={{ display: 'flex', alignItems: 'center', gap: density === 'compact' ? 6 : 10, marginRight: 20, marginTop: 2, marginBottom: 2, userSelect: 'none' }}>
+        <HeartPulseIcon size={density === 'compact' ? 18 : 28} />
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 8 }}>
           <span style={{
             fontSize: 'calc(var(--lm-font-size, 14px) * 1.2857)', fontWeight: 700, letterSpacing: '0.02em',
@@ -159,6 +153,17 @@ function TitleBar({ isDarkMode, onToggleDark, language, onLanguage, fontSize, on
                     <RightOutlined />
                   </button>
                 </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ color: c.textMute, fontSize: 12, width: 32 }}>{t('settings.style')}</span>
+                <select data-testid="settings-density" value={density} onChange={e => onDensity(e.target.value as Density)} style={{
+                  flex: 1, padding: '3px 6px', borderRadius: 6,
+                  border: `1px solid ${c.border}`, background: c.panel, color: c.textSec,
+                  cursor: 'pointer', outline: 'none', fontSize: 12,
+                }}>
+                  <option value="standard">{t('settings.style_standard')}</option>
+                  <option value="compact">{t('settings.style_compact')}</option>
+                </select>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ color: c.textMute, fontSize: 12, width: 32 }}>{t('settings.language')}</span>
@@ -225,7 +230,7 @@ const AUTHOR = {
 // ─── Status bar ───────────────────────────────────────────────────────────────
 function StatusBar({ backendStatus, model, isSimulating, simProgress, c, t }: {
   backendStatus: 'checking' | 'online' | 'offline';
-  model: ModelFile | null;
+  model: { title: string } | null;
   isSimulating: boolean; simProgress: number;
   c: typeof C.light;
   t: (k: string) => string;
@@ -310,50 +315,50 @@ const SIM_PREFS_KEY = 'sim_prefs';
 const LM_FONT_KEY   = 'lm_font_size';   // shared with game
 function readPrefs(): Record<string, any> {
   const p = readJsonObject(SIM_PREFS_KEY) || {};
-  if ('expandedKeys' in p && !isStringArray(p.expandedKeys)) delete p.expandedKeys;
-  if (p.simMode !== 'sim' && p.simMode !== 'opt') delete p.simMode;
   if (typeof p.isDarkMode !== 'boolean') delete p.isDarkMode;
   if (!(Number(p.fontSize) > 0)) delete p.fontSize;
+  if (!(Number(p.compactFontSize) > 0)) delete p.compactFontSize;
+  if (p.density !== 'standard' && p.density !== 'compact') delete p.density;
   return p;
 }
 
 function App() {
   const { t, language, setLanguage } = useI18n();
-  const [simMode,  setSimMode]  = useState<'sim' | 'opt'>(() => readPrefs().simMode  ?? 'sim');
   const [isDarkMode, setIsDarkMode] = useState(() => readPrefs().isDarkMode ?? true);
   const [aboutOpen,  setAboutOpen]  = useState(false);
-  const [fontSize,   setFontSize]   = useState<number>(
-    () => Number(localStorage.getItem(LM_FONT_KEY)) || readPrefs().fontSize || 16
+  // each display style keeps its own font size; the standard one is shared with the game under lm_font_size
+  const [density, setDensity] = useState<Density>(() => readPrefs().density ?? 'standard');
+  const [standardFont, setStandardFont] = useState<number>(
+    () => Number(localStorage.getItem(LM_FONT_KEY)) || readPrefs().fontSize || DEFAULT_FONT_SIZE.standard
   );
-  const [selectedModel, setSelectedModel] = useState<ModelFile | null>(null);
-  const [confirmedModel, setConfirmedModel] = useState<ModelFile | null>(null);
-  const [simState, setSimState] = useState<SimulationState>(initialSimulationState);
+  const [compactFont, setCompactFont] = useState<number>(() => readPrefs().compactFontSize || DEFAULT_FONT_SIZE.compact);
+  const fontSize = density === 'compact' ? compactFont : standardFont;
+  const setFontSize = density === 'compact' ? setCompactFont : setStandardFont;
+  const compact = density === 'compact';
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking');
-
-  // Loader states lifted so Simulator keeps them across re-renders
-  const [storyTree, setStoryTree] = useState<DataNode[]>([]);
-  const [expandedKeys, setExpandedKeys] = useState<React.Key[]>(() => readPrefs().expandedKeys || ['models', 'scenarios']);
-  const [storyViewMode, setStoryViewMode] = useState<'tree' | 'list'>('tree');
-  const [storyFilter, setStoryFilter] = useState('');
-  const [loadedModels, setLoadedModels] = useState<Record<string, ModelFile>>({});
+  // the project in front and whether any project runs, as the workbench reports them
+  const [focused, setFocused] = useState<FocusedStatus | null>(null);
+  const anyRunningRef = useRef(false);
+  const onStatus = useCallback((f: FocusedStatus | null, anyRunning: boolean) => {
+    setFocused(f);
+    anyRunningRef.current = anyRunning;
+  }, []);
   const c = isDarkMode ? C.dark : C.light;
-  const isSimulating = simState.status === 'running';
 
   // Persist prefs
   useEffect(() => {
     try {
       const current = readPrefs();
-      localStorage.setItem(SIM_PREFS_KEY, JSON.stringify({ ...current, isDarkMode, fontSize, page: 'simulator', simMode, expandedKeys }));
-      localStorage.setItem(LM_FONT_KEY, String(fontSize));
+      localStorage.setItem(SIM_PREFS_KEY, JSON.stringify({
+        ...current, isDarkMode, fontSize: standardFont, compactFontSize: compactFont, density, page: 'simulator',
+      }));
+      localStorage.setItem(LM_FONT_KEY, String(standardFont));
     } catch {}
-  }, [isDarkMode, fontSize, simMode, expandedKeys]);
-
-  const simStateRef = useRef(simState);
-  simStateRef.current = simState;
+  }, [isDarkMode, standardFont, compactFont, density]);
 
   useEffect(() => {
     const check = () => {
-      if (simStateRef.current.status === 'running') return; // skip while sim/opt active
+      if (anyRunningRef.current) return; // skip while a project runs a simulation or optimization
       fetch(`/api/health?v=${Date.now()}`, { signal: AbortSignal.timeout(5000) })
         .then(() => setBackendStatus('online'))
         .catch(() => setBackendStatus('offline'));
@@ -365,20 +370,21 @@ function App() {
 
   const antPrimary = c.primary;
   const academicTheme = {
-    algorithm: isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
+    algorithm: [isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm, ...(compact ? [theme.compactAlgorithm] : [])],
     token: {
       colorPrimary: antPrimary, colorLink: antPrimary, colorSuccess: '#52c41a',
-      borderRadius: 6, fontSize,
-      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans SC", sans-serif',
+      borderRadius: compact ? 3 : 6, fontSize,
+      fontFamily: FONT_FAMILY,
+      ...(compact ? { controlHeight: 24, lineHeight: 1.4 } : {}),
       colorBgBase: c.bg,
       colorBgContainer: isDarkMode ? '#111f16' : '#ffffff',
       colorBorder: c.border,
       fontSizeSM: Math.max(11, fontSize - 3),
     },
     components: {
-      Button: { borderRadius: 6, controlHeight: 32 },
+      Button: compact ? { borderRadius: 3, controlHeight: 24, paddingInline: 8 } : { borderRadius: 6, controlHeight: 32 },
       Card: { borderRadiusLG: 6 },
-      Tabs: { itemActiveColor: antPrimary, itemSelectedColor: antPrimary, inkBarColor: antPrimary, horizontalItemPadding: '10px 14px' },
+      Tabs: { itemActiveColor: antPrimary, itemSelectedColor: antPrimary, inkBarColor: antPrimary, horizontalItemPadding: compact ? '4px 10px' : '10px 14px' },
       Divider: { colorSplit: c.border },
       Tag: { borderRadiusSM: 4 },
       Input: { colorBgContainer: isDarkMode ? '#222222' : '#ffffff' },
@@ -396,6 +402,7 @@ function App() {
         nodeHoverBg: isDarkMode ? 'rgba(82,196,26,0.08)' : 'rgba(0,122,51,0.06)',
         colorText: isDarkMode ? 'rgba(255,255,255,0.88)' : '#1a2e22',
         indentSize: 12,
+        ...(compact ? { titleHeight: 20 } : {}),
       },
       Segmented: {
         itemSelectedBg: c.activeBg,
@@ -407,6 +414,7 @@ function App() {
 
   return (
     <ConfigProvider theme={academicTheme}>
+    <DensityContext.Provider value={density}>
     <AntdApp>
       <SetAsideNotice />
       <div style={{
@@ -414,39 +422,33 @@ function App() {
         backgroundColor: c.bg, color: c.text,
         transition: 'background-color 0.25s ease, color 0.25s ease',
         fontSize,
+        fontFamily: FONT_FAMILY,
         '--lm-font-size': `${fontSize}px`,
-      } as CSSProperties & Record<'--lm-font-size', string>}>
+      } as CSSProperties & Record<'--lm-font-size', string>} data-density={density}>
 
         {/* ── Title bar ── */}
         <TitleBar
           isDarkMode={isDarkMode} onToggleDark={() => setIsDarkMode((d: boolean) => !d)}
           language={language} onLanguage={setLanguage}
           fontSize={fontSize} onFontSize={setFontSize}
+          density={density} onDensity={setDensity}
           c={c} t={t}
           onAbout={() => setAboutOpen(true)}
         />
 
         {/* ── Content ── */}
         <div style={{ flex: 1, overflow: 'hidden', display: 'flex', position: 'relative', background: c.bg }}>
-          <Simulator
-            selectedModel={selectedModel} state={simState} setState={setSimState}
-            isDarkMode={isDarkMode}
-            storyTree={storyTree} setStoryTree={setStoryTree}
-            expandedKeys={expandedKeys} setExpandedKeys={setExpandedKeys}
-            storyViewMode={storyViewMode} setStoryViewMode={setStoryViewMode}
-            storyFilter={storyFilter} setStoryFilter={setStoryFilter}
-            loadedModels={loadedModels} setLoadedModels={setLoadedModels}
-            setConfirmedModel={setConfirmedModel} onModelSelect={setSelectedModel}
-            simMode={simMode} onSimModeChange={setSimMode}
-            fontSize={fontSize}
+          <Workbench
+            isDarkMode={isDarkMode} fontSize={fontSize} engineVersion={__APP_VERSION__}
+            t={t} onStatus={onStatus}
           />
         </div>
 
         {/* ── Status bar ── */}
         <StatusBar
           backendStatus={backendStatus}
-          model={confirmedModel}
-          isSimulating={isSimulating} simProgress={Math.round(simState.progress)}
+          model={focused?.modelTitle ? { title: focused.modelTitle } : null}
+          isSimulating={!!focused?.running} simProgress={focused?.progress ?? 0}
           c={c}
           t={t}
         />
@@ -554,6 +556,7 @@ function App() {
         </div>
       )}
     </AntdApp>
+    </DensityContext.Provider>
     </ConfigProvider>
   );
 }

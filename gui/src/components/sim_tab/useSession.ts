@@ -1,6 +1,6 @@
-// useSession.ts — per-model localStorage session storage + refs
+// useSession.ts — per-model localStorage session storage + refs, one store per project (projectStore.ts)
 //
-// Owns: MODEL_SESSION_KEY, readMS, writeMS, initModelSessions,
+// Owns: readMS, writeMS, initModelSessions,
 //       modelSessionsRef, sessionReadyRef
 //
 // Exposes: persistSession, clearSession, getSession
@@ -9,8 +9,7 @@ import { useRef, useState } from 'react';
 import { readJsonObject } from '../../core/savedState';
 import type { ModelSession } from '../../types';
 import { PLAN_COLORS } from './simUtils';
-
-const MODEL_SESSION_KEY = 'lm_model_sessions';
+import { msKey, spKey } from '../../core/projectStore';
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isPos = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0;
@@ -44,9 +43,9 @@ export function normalizeSession(raw: unknown): ModelSession | null {
   return s as ModelSession;
 }
 
-export const readMS = (): Record<string, ModelSession> => {
+export const readMS = (pid: string): Record<string, ModelSession> => {
   let all: unknown;
-  try { all = JSON.parse(localStorage.getItem(MODEL_SESSION_KEY) || '{}'); } catch { return {}; }
+  try { all = JSON.parse(localStorage.getItem(msKey(pid)) || '{}'); } catch { return {}; }
   if (!isObj(all)) return {};
   const out: Record<string, ModelSession> = {};
   for (const [key, raw] of Object.entries(all)) {
@@ -56,17 +55,17 @@ export const readMS = (): Record<string, ModelSession> => {
   return out;
 };
 
-export const writeMS = (sessions: Record<string, ModelSession>): void => {
-  try { localStorage.setItem(MODEL_SESSION_KEY, JSON.stringify(sessions)); } catch {}
+export const writeMS = (pid: string, sessions: Record<string, ModelSession>): void => {
+  try { localStorage.setItem(msKey(pid), JSON.stringify(sessions)); } catch {}
 };
 
 // Initialize session map from localStorage; migrate legacy global inputEvents on first run.
-export function initModelSessions(): Record<string, ModelSession> {
-  const sessions = readMS();
+export function initModelSessions(pid: string): Record<string, ModelSession> {
+  const sessions = readMS(pid);
 
   // Migrate legacy sim_persist → per-model session
   try {
-    const sp = readJsonObject('sim_persist');
+    const sp = readJsonObject(spKey(pid));
     if (typeof sp?.selectedKey === 'string' && Array.isArray(sp.inputEvents) && sp.inputEvents.length && !sessions[sp.selectedKey]) {
       sessions[sp.selectedKey] = {
         inputEvents: sp.inputEvents,
@@ -104,9 +103,9 @@ export function initModelSessions(): Record<string, ModelSession> {
   return sessions;
 }
 
-export function useSession() {
+export function useSession(pid: string) {
   // Read once: useRef(initModelSessions()) would parse every session again on each render.
-  const [initialSessions] = useState(initModelSessions);
+  const [initialSessions] = useState(() => initModelSessions(pid));
   const modelSessionsRef = useRef<Record<string, ModelSession>>(initialSessions);
   // Guards against overwriting a restored session with stale initial-state values
   // before the model has finished loading.
@@ -114,16 +113,16 @@ export function useSession() {
 
   const persistSession = (key: string, session: ModelSession) => {
     modelSessionsRef.current[key] = session;
-    const all = readMS();
+    const all = readMS(pid);
     all[key] = session;
-    writeMS(all);
+    writeMS(pid, all);
   };
 
   const clearSession = (key: string) => {
     delete modelSessionsRef.current[key];
-    const all = readMS();
+    const all = readMS(pid);
     delete all[key];
-    writeMS(all);
+    writeMS(pid, all);
   };
 
   const getSession = (key: string): ModelSession | null =>

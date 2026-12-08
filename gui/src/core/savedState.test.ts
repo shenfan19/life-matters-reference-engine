@@ -14,6 +14,8 @@ class MemoryStorage {
   removeItem(k: string) { this.m.delete(k); }
   clear() { this.m.clear(); }
   keys() { return [...this.m.keys()].sort(); }
+  get length() { return this.m.size; }
+  key(i: number) { return [...this.m.keys()][i] ?? null; }
 }
 const store = new MemoryStorage();
 const g = globalThis as any;

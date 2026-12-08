@@ -126,6 +126,7 @@ export default defineConfig({
     }
   },
   test: {
-    exclude: [...configDefaults.exclude, 'e2e/**'],
+    // temp_* folders hold one-off scripts, some of them Playwright specs that vitest cannot run
+    exclude: [...configDefaults.exclude, 'e2e/**', 'temp_*/**'],
   },
 })

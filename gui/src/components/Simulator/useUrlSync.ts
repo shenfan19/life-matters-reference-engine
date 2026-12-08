@@ -11,9 +11,8 @@
 
 import { useEffect, useRef } from 'react';
 import type { ModelFile } from '../../types';
-import {
-  buildPath, getInitialRoute, parseRoute, routeTabToCenterTab, type CenterTab,
-} from '../../core/urlRoute';
+import { buildPath, parseRoute, routeTabToCenterTab, type CenterTab } from '../../core/urlRoute';
+import { routeFor } from '../../core/projectStore';
 
 interface UseUrlSyncParams {
   selectedKey: string | null;
@@ -31,18 +30,19 @@ interface UseUrlSyncParams {
   checkedPaths: string[];
   applyCheckedPaths: (paths: string[]) => void;
   canApplyChecked: boolean;
-  // the builder covers the model tabs; the address keeps the last model tab meanwhile
+  // the builder covers the model tabs, or the project is not the one in front; the address keeps its path meanwhile
   paused: boolean;
+  projectId: string;
 }
 
 export function useUrlSync({
   selectedKey, setSelectedKey, centerTab, setCenterTab, setMode, loadFileContent,
   pluginViewId, setPluginViewId, knownPluginIds,
-  checkedPaths, applyCheckedPaths, canApplyChecked, paused,
+  checkedPaths, applyCheckedPaths, canApplyChecked, paused, projectId,
 }: UseUrlSyncParams) {
   // A link to the simulation or optimization tab also sets the matching mode.
   useEffect(() => {
-    const linked = getInitialRoute();
+    const linked = routeFor(projectId);
     if (linked && !linked.plugin && linked.tab === 'sim') setMode('sim');
     if (linked && !linked.plugin && linked.tab === 'opt') setMode('opt');
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -54,7 +54,7 @@ export function useUrlSync({
 
   // Models named by a link wait here until they can be ticked.
   const pendingChecked = useRef<string[] | null>(
-    getInitialRoute()?.models.length ? getInitialRoute()!.models : null,
+    routeFor(projectId)?.models.length ? routeFor(projectId)!.models : null,
   );
   useEffect(() => {
     if (!pluginViewId) pendingChecked.current = null;

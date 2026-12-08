@@ -73,6 +73,7 @@ export function useOptimizationModule(core: Core) {
     setCenterTab,
     autoSaveLocal: autoSaveLocal && !scsMode,
     t,
+    projectId: core.projectId,
   });
   useEffect(() => { runtime.onStop('optimization', stopOptJobs); });
 

@@ -12,7 +12,7 @@ import { PLAN_COLORS, API_BASE, readSP, writeSP, migrateInputEvents, normalizeTi
 import { parseDaysMask } from '../../sim_tab/optUtils';
 import { useSimulation } from '../../sim_tab/useSimulation';
 import { useExportImport } from '../../Simulator/useExportImport';
-import { getInitialRoute } from '../../../core/urlRoute';
+import { routeFor } from '../../../core/projectStore';
 import { resolveSimWindow } from './yamlDefaults';
 
 type SimLog = { t: number; msg: string };
@@ -41,7 +41,7 @@ export function useSimulationModule(core: Core) {
 
   // ── input events and plans ───────────────────────────────────────────────────
   const [inputEvents, setInputEvents] = useState<InputEvent[]>(() => {
-    const saved = readSP();
+    const saved = readSP(core.projectId);
     if (saved?.inputEvents) return migrateInputEvents(saved.inputEvents);
     if (saved?.regimens) {
       const out: InputEvent[] = [];
@@ -382,10 +382,10 @@ export function useSimulationModule(core: Core) {
   // ── what is kept in the browser for the simulation ───────────────────────────
   // The curves of the last run come back after a reload, and the run is looked up on the backend by its session.
   useEffect(() => {
-    const saved = readSP();
+    const saved = readSP(core.projectId);
     if (!saved) return;
     // The saved results belong to the model that was open last, not to the one a link points to.
-    const linked = getInitialRoute();
+    const linked = routeFor(core.projectId);
     if (linked?.key && linked.key !== saved.selectedKey) return;
     setState(prev => ({
       ...prev,
@@ -424,17 +424,17 @@ export function useSimulationModule(core: Core) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const current = readSP() || {};
+    const current = readSP(core.projectId) || {};
     if (status === 'running') {
-      writeSP({ ...current, status, currentStep, progress, totalSteps, sessionId: state.sessionId, sessionSeed });
+      writeSP(core.projectId, { ...current, status, currentStep, progress, totalSteps, sessionId: state.sessionId, sessionSeed });
       return;
     }
-    writeSP({ ...current, simulationData, dataPerRun, status, currentStep, progress, totalSteps, sessionId: state.sessionId, sessionSeed });
+    writeSP(core.projectId, { ...current, simulationData, dataPerRun, status, currentStep, progress, totalSteps, sessionId: state.sessionId, sessionSeed });
   }, [status, state.sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A run that starts or ends opens the simulation view. A link names its own view, so a status restored from the
   // last visit does not override it; a run started on this page does.
-  const skipAutoSwitch = useRef(getInitialRoute() !== null);
+  const skipAutoSwitch = useRef(routeFor(core.projectId) !== null);
   useEffect(() => {
     if (skipAutoSwitch.current) {
       if (status !== 'running') return;

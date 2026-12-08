@@ -41,6 +41,8 @@ function buildProblemSignature(
 }
 
 interface UseOptimizerParams {
+  // the project whose saved sessions a finished run is written into
+  projectId: string;
   selectedModel: ModelFile | null;
   selectedKey: string | null;
   inputEvents: InputEvent[];
@@ -75,6 +77,7 @@ export function useOptimizer({
   setRunningModelKey, setCenterTab,
   autoSaveLocal,
   t,
+  projectId,
 }: UseOptimizerParams) {
   const [optRunning,      setOptRunning]      = useState(false);
   const [optResult,       setOptResult]       = useState<any>(null);
@@ -233,7 +236,7 @@ export function useOptimizer({
                 optLogs: sd.logs || [],
               };
               modelSessionsRef.current[targetKey] = updated;
-              const all = readMS(); all[targetKey] = updated; writeMS(all);
+              const all = readMS(projectId); all[targetKey] = updated; writeMS(projectId, all);
             }
             setCenterTab('optimization');
             message.success(t('sim.msg.opt_done', { n: sd.result?.n_solutions ?? 0 }));

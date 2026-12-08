@@ -103,6 +103,9 @@
 | [0164](decisions/0164-2026-10-24_sim_one-life-plugin-replayable-lives-on-the-virtual-human.md) | **The One Life plugin: a life is a record and a run is a pure function of it; luck is a seed and one fate line that choices never move; the risk of death is named by reading its expressions out of the loaded model** | ⭐ | Withdrawn |
 | [0165](decisions/0165-2026-10-30_sim_one-life-scenario-choice-and-model-tree-start.md) | **One Life scenario choice and a fast model tree: ticked components make a custom scenario file; the tree skips folders with a flood of subfolders and keeps its metadata cache on disk** | ⭐ | Partly withdrawn |
 | [0166](decisions/0166-2026-12-04_sim_packs-two-runtimes-and-export-page.md) | **Packs as the one way out: checked against the engine, with sources, versions and a digest; a packs folder with slots; the runtime split into lm-sim and lm-opt with the opt contract; the Export page** | ⭐ | Done |
+| [0169](decisions/0169-2026-12-08_sim_projects-as-tabs-and-split-panes.md) | **Projects as tabs: each tab a whole workbench with its own keys in the browser; panes that split by dragging a tab to an edge; every project stays mounted; a project saved to and opened from a file** | ⭐ | Done |
+| [0170](decisions/0170-2026-12-08_sim_pages-of-a-project-side-by-side-and-plugin-groups.md) | **The pages of a project: each project chooses the views and plugins on its rail; a second page opens beside the main one; plugins listed by `ui.group`** | ⭐ | Done |
+| [0171](decisions/0171-2026-12-08_sim_compact-display-style.md) | **A compact display style: a setting beside Standard, with the system font, 24 px controls, 20 px tree rows and a rail of icons, and its own font size** | | Done |
 | [0023](decisions/0023-models-runnable-from-gui.md) | Models can be run directly from the GUI's file tree; the standalone convention | ⭐ | Done |
 
 ---

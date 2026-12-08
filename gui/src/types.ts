@@ -144,6 +144,10 @@ export interface SimulatorProps {
     simMode: 'sim' | 'opt';
     onSimModeChange: (mode: 'sim' | 'opt') => void;
     fontSize: number;
+    // the project this workbench belongs to (projectStore.ts), and whether its tab is the one in front, which
+    // drives the address bar
+    projectId: string;
+    focused: boolean;
 }
 
 export interface InputEvent {

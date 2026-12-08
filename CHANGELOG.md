@@ -8,11 +8,21 @@ The YAML model library is outside this file's coverage; it is maintained indepen
 
 ### GUI
 
+- Projects as tabs (ADR 0169). A project is one tab with its own selected model, run settings, the sessions of every model it opened with their plans and optimization results, and the curves of its last run, kept in the browser under `lm_p:<id>:sim_persist` and `lm_p:<id>:model_sessions`. The same model in two projects has two sessions. The first load moves the 1.x keys `sim_persist` and `lm_model_sessions` into a first project.
+- Tabs sit in panes. A tab is dragged to reorder it, onto another pane to move it there, or onto an edge of a pane to split that pane; the line between two panes resizes them. The layout is kept under `lm_workbench`. Every project stays mounted, so switching or moving a tab does not stop its run.
+- The tab menu renames, duplicates, saves to a `.lmproject.json` file, splits right or down, and closes a project; the tab bar creates a project and opens a project file. The project in the pane in front writes the address bar and the status bar.
+- Each project chooses its pages (ADR 0170). The order of the view rail and the buttons hidden from it belong to the project; the 1.x keys `lm_rail_order` and `lm_rail_hidden` move into the first project. A button at the foot of the rail, or a right-click on its empty part, lists every view and plugin under its group with a tick to show or hide it.
+- A second page opens beside the main one from the right-click menu of a rail button. The page beside has a bar that swaps the two pages or closes it, the line between them shares the width, and both pages work on the same project. A plugin beside the main page gets the same messages, and the model tree shows checkboxes while a plugin that asked for several models is on either page.
+- A compact display style (ADR 0171), chosen in the settings beside Standard, which stays the default. Compact keeps the font of Standard and uses 24 px controls, 20 px tree rows, a lower title bar and a view rail of icons with the label in the tip, and keeps its own font size, starting at 14 px.
+- The start and end date fields hold a whole date at every font size.
+- Canvas charts, the simulation chart, the optimization progress chart, the Pareto chart and the Pareto regrouping chart, draw again when their size changes, so they are right after a window or pane resize and when a background tab is shown.
+- `npx vitest run` skips `temp_*` folders.
 - The version in the status bar and the About dialog is read from `gui/package.json` at build time, so a release sets it in one place. The 1.3.0 build had shown v1.2.0.
 - The About dialog no longer has a section on downstream applications.
 
 ### Plugin system
 
+- A bundle plugin names the group it is listed under in `ui.group`: `model`, `analysis`, `export` or a name of its own; without it the plugin is listed under Other. VE Graph, Body Map and Compose are in `model`, Uncertainty and Robust Pareto in `analysis`, Export in `export`.
 - The game bridge export target `tp` is renamed `past`, after the game The Past Is Yet to Come: `export past`, `to_past`, the output files `<system>.past_fragment.yaml` and `<system>.past_bridge.json`, the test variable `PAST_PATH` and its default folder `game-past-yet-come`. The old name is not kept.
 - The `traveler_stay` system of the game bridge takes `food_intake` from the game. The bridge file of `lifestyle_inputs` maps it to `energy_intake`, food energy in kcal per day, so a shortage of food reaches the gut and the energy balance of the body. The conformance fixture `traveler_stay_days` writes daily food as a total.
 

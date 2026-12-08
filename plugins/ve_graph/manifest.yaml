@@ -16,4 +16,5 @@ ui:
   title: VE Graph
   icon: ApartmentOutlined
   order: 20
+  group: model
   model_selection: multi

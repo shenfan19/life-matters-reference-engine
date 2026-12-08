@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { getC } from '../../core/theme';
 import { useI18n } from '../../core/i18n';
 import { minOf, maxOf } from '../sim_tab/chartMath';
+import { useElementSize } from '../../core/useElementSize';
 
 const OptProgressChart: React.FC<{
   history: any[];
@@ -13,6 +14,7 @@ const OptProgressChart: React.FC<{
 }> = ({ history, metric, label, isDarkMode, c, fontSize }) => {
   const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const size = useElementSize(canvasRef);
   const points = history
     .map((h: any) => ({ x: Number(h.iteration ?? 0), y: Number(h[metric] ?? 0) }))
     .filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
@@ -57,7 +59,7 @@ const OptProgressChart: React.FC<{
     ctx.fillText(String(xMin), pad.l, H - 6);
     ctx.textAlign = 'right';
     ctx.fillText(String(xMax), W - pad.r, H - 6);
-  }, [history, metric, label, isDarkMode, fontSize]);
+  }, [history, metric, label, isDarkMode, fontSize, size]);
 
   if (points.length === 0) {
     return (

@@ -94,11 +94,11 @@ export function SimControlBar({
         <span style={{ color: c.textSec, whiteSpace: 'nowrap', fontSize: 'calc(var(--lm-font-size, 14px) * 0.8571)' }}>{t('sim.duration.label')}</span>
         <Input size="small" value={simStartDate} placeholder="YYYY-MM-DD"
           onChange={e => onSimStartDateChange(e.target.value)}
-          style={{ width: '12ch', minWidth: '12ch', fontFamily: 'monospace' }} />
+          style={{ width: 'calc(10ch + 22px)', minWidth: 'calc(10ch + 22px)', fontFamily: 'monospace' }} />
         <span style={{ color: c.textMute, fontSize: 'calc(var(--lm-font-size, 14px) * 0.7857)' }}>~</span>
         <Input size="small" value={simEndDate} placeholder="YYYY-MM-DD"
           onChange={e => onSimEndDateChange(e.target.value)}
-          style={{ width: '12ch', minWidth: '12ch', fontFamily: 'monospace' }} />
+          style={{ width: 'calc(10ch + 22px)', minWidth: 'calc(10ch + 22px)', fontFamily: 'monospace' }} />
       </div>
 
       {/* Step size */}

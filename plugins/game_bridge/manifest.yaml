@@ -16,4 +16,5 @@ ui:
   title: Export
   icon: FileTextOutlined
   order: 35
+  group: export
   model_selection: single

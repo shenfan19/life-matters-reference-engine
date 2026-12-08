@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import type { InputEvent } from '../../types';
 import { readJsonObject, isStringArray } from '../../core/savedState';
+import { spKey } from '../../core/projectStore';
 
 export const PLAN_COLORS = ['#e53935', '#1e88e5', '#ff7043', '#7b1fa2', '#0097a7', '#558b2f'];
 
@@ -257,11 +258,10 @@ export function useResize(initial: number, min = 150, max = 700, direction: 'rig
 
 export const API_BASE = '/api';
 
-const SIM_PERSIST_KEY = 'sim_persist';
-// The saved layout and last run, with every field the readers use in the type they expect; a field of another type
-// is dropped so its default applies (savedState.ts).
-export const readSP = (): any => {
-  const sp = readJsonObject(SIM_PERSIST_KEY);
+// The saved layout and last run of a project, with every field the readers use in the type they expect; a field of
+// another type is dropped so its default applies (savedState.ts). Each project has its own (projectStore.ts).
+export const readSP = (pid: string): any => {
+  const sp = readJsonObject(spKey(pid));
   if (!sp) return null;
   const drop = (k: string, ok: (v: any) => boolean) => { if (k in sp && !ok(sp[k])) delete sp[k]; };
   const isObj = (v: any) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -270,6 +270,10 @@ export const readSP = (): any => {
   drop('expandedKeys', isStringArray);
   drop('openSections', isStringArray);
   drop('sectionWeights', isObj);
+  drop('railOrder', isStringArray);
+  drop('railHidden', isStringArray);
+  drop('sidePage', v => v === null || typeof v === 'string');
+  drop('sideShare', v => typeof v === 'number' && v > 0 && v < 1);
   drop('inputEvents', v => Array.isArray(v) && v.every(isObj));
   drop('regimens', v => Array.isArray(v) && v.every(isObj));
   drop('simulationData', Array.isArray);
@@ -278,5 +282,5 @@ export const readSP = (): any => {
   for (const k of ['currentStep', 'progress', 'totalSteps', 'sessionSeed']) drop(k, v => typeof v === 'number' && Number.isFinite(v));
   return sp;
 };
-export const writeSP = (data: object): void => { try { localStorage.setItem(SIM_PERSIST_KEY, JSON.stringify(data)); } catch {} };
+export const writeSP = (pid: string, data: object): void => { try { localStorage.setItem(spKey(pid), JSON.stringify(data)); } catch {} };
 

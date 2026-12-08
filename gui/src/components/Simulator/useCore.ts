@@ -6,7 +6,7 @@
 //   run settings     the settings of a run that simulation and optimization share (dates, steps, Monte Carlo)
 //   session          the saved session of a model, written as one record from the slices the modules report
 //   runtime          the lock that lets one job run at a time, and the way to stop the others
-//   nav              which view is open and how to switch
+//   nav              which view is open and how to switch, the pages the project shows and the page beside
 //   events           a small bus, so a module can react to something without knowing who caused it
 //   modules          the exports of the modules, by view id (filled by useModules in the order of the views)
 //
@@ -19,10 +19,11 @@ import { usePlugins } from '../plugins/usePlugins';
 import { getC } from '../../core/theme';
 import { useResize, API_BASE, readSP } from '../sim_tab/simUtils';
 import { useSession, readMS } from '../sim_tab/useSession';
+import { routeFor } from '../../core/projectStore';
 import { useFileTree } from './useFileTree';
 import { useBuilderState } from './useBuilderState';
 import { useCorePersistedUI } from './useCorePersistedUI';
-import { getInitialRoute, routeTabToCenterTab, type CenterTab } from '../../core/urlRoute';
+import { routeTabToCenterTab, type CenterTab } from '../../core/urlRoute';
 
 type Handler = (payload?: any) => void;
 
@@ -36,12 +37,12 @@ export function useCore({
   loadedModels, setLoadedModels,
   setConfirmedModel, onModelSelect,
   simMode: mode, onSimModeChange: setMode,
-  fontSize,
+  fontSize, projectId, focused,
 }: SimulatorProps) {
   const { t, language } = useI18n();
   const c = getC(isDarkMode);
   const bundlePlugins = usePlugins();
-  const [pluginViewId, setPluginViewId] = useState<string | null>(getInitialRoute()?.plugin ?? null);
+  const [pluginViewId, setPluginViewId] = useState<string | null>(routeFor(projectId)?.plugin ?? null);
   const pluginView = bundlePlugins.find(p => p.id === pluginViewId) ?? null;
   const { width: leftW, startDrag: startLeftDrag } = useResize(280, 160, 400);
   const [leftCollapsed, setLeftCollapsed] = useState(false);
@@ -78,7 +79,7 @@ export function useCore({
   }, [autoSaveLocal]);
 
   // ── navigation ───────────────────────────────────────────────────────────────
-  const initialLink = getInitialRoute();
+  const initialLink = routeFor(projectId);
   const [centerTab, setCenterTab] = useState<CenterTab>(initialLink ? routeTabToCenterTab(initialLink.tab) : 'intro');
   const prevTabRef = useRef<CenterTab>(centerTab);
   // builderOpen stays here (not in useBuilderState) because switchCenterTab below
@@ -99,6 +100,14 @@ export function useCore({
     }
   };
 
+  // ── pages of the project ─────────────────────────────────────────────────────
+  // Each project chooses which views and plugins its rail shows, in which order, and may show a second page beside
+  // the main one. The main page is centerTab or the open plugin; the page beside is a view id or a plugin id.
+  const [railOrder, setRailOrder] = useState<string[]>(() => readSP(projectId)?.railOrder ?? []);
+  const [railHidden, setRailHidden] = useState<string[]>(() => readSP(projectId)?.railHidden ?? []);
+  const [sidePage, setSidePage] = useState<string | null>(() => readSP(projectId)?.sidePage ?? null);
+  const [sideShare, setSideShare] = useState<number>(() => readSP(projectId)?.sideShare ?? 0.5);
+
   // ── model library ────────────────────────────────────────────────────────────
   const {
     treeLoading, selectedKey, setSelectedKey, runningModelKey, setRunningModelKey,
@@ -106,16 +115,16 @@ export function useCore({
     total,
   } = useFileTree({
     storyTree, setStoryTree, setExpandedKeys, setLoadedModels,
-    setConfirmedModel, onModelSelect, setCenterTab, t,
+    setConfirmedModel, onModelSelect, setCenterTab, t, projectId,
   });
 
   // ── left panel sections, shared by the setup columns of simulation and optimization ──
-  const [openSections, setOpenSections] = useState<Set<string>>(() => new Set(readSP()?.openSections || ['inputs', 'opt']));
+  const [openSections, setOpenSections] = useState<Set<string>>(() => new Set(readSP(projectId)?.openSections || ['inputs', 'opt']));
   const [introOpen, setIntroOpen] = useState<Set<string>>(new Set(['meta', 'variables', 'equations', 'refs']));
-  const [sectionWeights] = useState<Record<string, number>>(() => readSP()?.sectionWeights || { scene: 2, inputs: 1, vars: 1, equations: 1, opt: 1 });
+  const [sectionWeights] = useState<Record<string, number>>(() => readSP(projectId)?.sectionWeights || { scene: 2, inputs: 1, vars: 1, equations: 1, opt: 1 });
 
   // ── session ──────────────────────────────────────────────────────────────────
-  const { modelSessionsRef, sessionReadyRef, persistSession, clearSession } = useSession();
+  const { modelSessionsRef, sessionReadyRef, persistSession, clearSession } = useSession(projectId);
   const sessionEditedRef = useRef(false);
   // Each module that keeps something per model registers a getter for its slice. A save asks every getter,
   // so the record in storage is always complete, whichever module changed.
@@ -169,7 +178,7 @@ export function useCore({
   const equations: Record<string, any> = selectedModel?.content?.equations || {};
   const provenance = selectedModel?.content?.provenance || selectedModel?.provenance || {};
   const sessionKeys = new Set(
-    Object.entries(readMS())
+    Object.entries(readMS(projectId))
       .filter(([, s]) => !!(s as any)?.userEdited)
       .map(([k]) => k)
   );
@@ -216,13 +225,15 @@ export function useCore({
   useCorePersistedUI({
     storyTree, setExpandedKeys, expandedKeys, loadFileTree, loadFileContent,
     selectedKey, sessionReadyRef, sessionEditedRef,
-    mode, openSections, sectionWeights,
+    mode, openSections, sectionWeights, railOrder, railHidden, sidePage, sideShare, projectId,
   });
 
   // filled by useModules, one entry per view that has a module, in the order of the views
   const modules: Record<string, any> = {};
 
   return {
+    // the project
+    projectId, focused,
     // identity and ui
     selectedModel, isDarkMode, fontSize, t, language, c, scsMode, SECTION_H,
     autoSaveLocal, setAutoSaveLocal,
@@ -236,6 +247,7 @@ export function useCore({
     // navigation
     mode, setMode, centerTab, setCenterTab, switchCenterTab,
     pluginViewId, setPluginViewId, pluginView, bundlePlugins,
+    railOrder, setRailOrder, railHidden, setRailHidden, sidePage, setSidePage, sideShare, setSideShare,
     // layout
     leftW, startLeftDrag, leftCollapsed, setLeftCollapsed,
     // model library

@@ -16,4 +16,5 @@ ui:
   title: Compose
   icon: ClusterOutlined
   order: 30
+  group: model
   model_selection: multi

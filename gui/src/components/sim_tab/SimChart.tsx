@@ -5,6 +5,7 @@ import JSZip from 'jszip';
 import type { SimulationDataPoint, PlanResult } from '../../types';
 import { getC } from '../../core/theme';
 import { valueRange } from './chartMath';
+import { useElementSize } from '../../core/useElementSize';
 
 export const VAR_COLORS = ['#007A33', '#52c41a', '#00897B', '#2E7D32', '#43A047', '#1565C0'];
 export const PLAN_COLORS = ['#e53935', '#1e88e5', '#ff7043', '#7b1fa2', '#0097a7', '#558b2f'];
@@ -167,6 +168,7 @@ const SimChart: React.FC<{
   planDatasets?: PlanResult[];
 }> = ({ varName, unit, data, isDarkMode, c, colorIndex = 0, hideTitleBar = false, runsData, fontSize, planDatasets }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const size = useElementSize(canvasRef);
   const containerRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<{ x: number; time: number; value: number } | null>(null);
 
@@ -188,7 +190,7 @@ const SimChart: React.FC<{
         runsData && runsData.length > 1 ? runsData : undefined, fontSize, planDatasets);
     });
     return () => cancelAnimationFrame(frame);
-  }, [data, runsData, varName, isDarkMode, lineColor, fontSize, planDatasets]);
+  }, [data, runsData, varName, isDarkMode, lineColor, fontSize, planDatasets, size]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!containerRef.current || data.length === 0) return;

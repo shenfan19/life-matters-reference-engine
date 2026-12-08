@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { getC } from '../../core/theme';
 import { minOf, maxOf } from '../sim_tab/chartMath';
+import { useElementSize } from '../../core/useElementSize';
 
 const ParetoChart: React.FC<{
   result: any;
@@ -9,6 +10,7 @@ const ParetoChart: React.FC<{
   fontSize: number;
 }> = ({ result, isDarkMode, c, fontSize }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const size = useElementSize(canvasRef);
   const [hover, setHover] = useState<{ x: number; y: number; pt: any } | null>(null);
 
   const PAD = { l: 52, r: 16, t: 16, b: 44 };
@@ -91,7 +93,7 @@ const ParetoChart: React.FC<{
     });
   };
 
-  useEffect(() => { draw(); }, [result, isDarkMode, fontSize]);
+  useEffect(() => { draw(); }, [result, isDarkMode, fontSize, size]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;

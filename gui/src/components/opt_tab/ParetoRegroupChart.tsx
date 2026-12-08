@@ -3,6 +3,7 @@ import { Select } from 'antd';
 import { getC } from '../../core/theme';
 import { useI18n } from '../../core/i18n';
 import { minOf, maxOf } from '../sim_tab/chartMath';
+import { useElementSize } from '../../core/useElementSize';
 
 const SERIES_COLORS = ['#3b82d8', '#d89a1d', '#9254de', '#13a8a8', '#d4622f'];
 
@@ -23,6 +24,7 @@ const ParetoRegroupChart: React.FC<{
 }> = ({ result, isDarkMode, c, fontSize, xKey: xKeyProp, yKey: yKeyProp, groupKey: groupKeyProp, onXKeyChange, onYKeyChange, onGroupKeyChange }) => {
   const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const size = useElementSize(canvasRef);
   const [hover, setHover] = useState<{ x: number; y: number; xv: number; yv: number; label: string } | null>(null);
 
   const objectives = result?.objectives || [];
@@ -146,7 +148,7 @@ const ParetoRegroupChart: React.FC<{
     });
   };
 
-  useEffect(() => { draw(); }, [result, xKey, yKey, groupKey, isDarkMode, fontSize]);
+  useEffect(() => { draw(); }, [result, xKey, yKey, groupKey, isDarkMode, fontSize, size]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;

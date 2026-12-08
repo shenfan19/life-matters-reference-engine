@@ -9,18 +9,37 @@
 //     The user can bring it back from a notice, and the error screen offers the same reset.
 // Language and font size are not interface state and are never set aside.
 
-// Every key holding interface state. A new key that holds restored state belongs here.
+// Every key holding interface state. A new key that holds restored state belongs here. The state of each project
+// is under keys that start with PROJECT_STATE_PREFIX, see projectStore.ts; they are found by that prefix.
 export const INTERFACE_STATE_KEYS = [
-  'sim_persist',            // last model, layout, last simulation curves
-  'lm_model_sessions',      // per model: regimens, plans, objectives, optimization results
+  'lm_workbench',           // the projects, their names and how their tabs are laid out
+  'sim_persist',            // 1.x: last model, layout, last simulation curves (moved into the first project)
+  'lm_model_sessions',      // 1.x: per model regimens and results (moved into the first project)
   'lm_session_imports',     // models imported for this browser only
   'sim_prefs',              // theme, mode, open folders
   'lm_sim_auto_save_local',
-  'lm_rail_order', 'lm_rail_hidden',
+  'lm_rail_order', 'lm_rail_hidden',   // 1.x: order and hidden buttons of the view rail (moved into the first project)
   'lm_solver',
 ];
 
+const PROJECT_STATE_PREFIX = 'lm_p:';
 const BACKUP_PREFIX = 'lm_set_aside:';
+
+function storedKeys(): string[] {
+  const out: string[] = [];
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k !== null) out.push(k); } } catch { /* none */ }
+  return out;
+}
+
+// The keys of interface state that are in storage now, the fixed ones and those of every project.
+function interfaceKeys(): string[] {
+  return [...INTERFACE_STATE_KEYS, ...storedKeys().filter(k => k.startsWith(PROJECT_STATE_PREFIX))];
+}
+
+// The keys that were set aside, without the backup prefix.
+function setAsideKeys(): string[] {
+  return storedKeys().filter(k => k.startsWith(BACKUP_PREFIX)).map(k => k.slice(BACKUP_PREFIX.length));
+}
 const BOOT_KEY = 'lm_boot_pending';
 // Set when state is set aside, so the next drawn page tells the user once.
 const NOTICE_KEY = 'lm_set_aside_notice';
@@ -45,7 +64,7 @@ export const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && 
 // State already set aside is kept: what was set aside first is what the user had before the trouble began.
 export function setAsideInterfaceState(): void {
   const keepOlder = hasSetAsideState();
-  for (const key of INTERFACE_STATE_KEYS) {
+  for (const key of interfaceKeys()) {
     const v = localStorage.getItem(key);
     if (v === null) continue;
     localStorage.removeItem(key);
@@ -63,11 +82,11 @@ export function takeSetAsideNotice(): boolean {
 }
 
 export function hasSetAsideState(): boolean {
-  return INTERFACE_STATE_KEYS.some(k => localStorage.getItem(BACKUP_PREFIX + k) !== null);
+  return setAsideKeys().length > 0;
 }
 
 export function restoreSetAsideState(): void {
-  for (const key of INTERFACE_STATE_KEYS) {
+  for (const key of setAsideKeys()) {
     const v = localStorage.getItem(BACKUP_PREFIX + key);
     if (v === null) continue;
     try { localStorage.setItem(key, v); } catch { /* the quota is full; the key stays set aside */ continue; }
@@ -76,7 +95,7 @@ export function restoreSetAsideState(): void {
 }
 
 export function discardSetAsideState(): void {
-  for (const key of INTERFACE_STATE_KEYS) localStorage.removeItem(BACKUP_PREFIX + key);
+  for (const key of setAsideKeys()) localStorage.removeItem(BACKUP_PREFIX + key);
 }
 
 // Called once before the app is drawn. Returns true when the previous load did not settle and the interface
