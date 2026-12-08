@@ -17,6 +17,8 @@ import { hasAnyOpt, buildOptRegimens } from '../sim_tab/optUtils';
 import { API_BASE } from '../sim_tab/simUtils';
 import { readMS, writeMS } from '../sim_tab/useSession';
 import { solverField } from '../../core/solverChoice';
+import { COMPOSITION_NAME } from '../../core/composition';
+import yamlDump from 'js-yaml';
 
 type CenterTab = 'intro' | 'simulation' | 'optimization' | 'builder';
 
@@ -188,12 +190,16 @@ export function useOptimizer({
       optimizerOverride.warm_start = [];              // cold: explicit empty overrides YAML
     }
 
-    const modelKey = selectedModel.key || selectedModel.content?.metadata?.name || '';
+    // a model is named by its key; a composition is sent as data (ADR 0174)
+    const modelKey = selectedModel.composition ? COMPOSITION_NAME : (selectedModel.key || selectedModel.content?.metadata?.name || '');
     try {
       const resp = await fetch(`${API_BASE}/optimizer/run_yaml`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model_name: modelKey, folder: null, optimizer_override: optimizerOverride }),
+        body: JSON.stringify({
+          model_name: modelKey, folder: null, optimizer_override: optimizerOverride,
+          ...(selectedModel.composition ? { model: selectedModel.rawContent } : {}),
+        }),
       });
       const data = await resp.json();
 
@@ -314,8 +320,20 @@ export function useOptimizer({
 
   const downloadModelYAML = async (flattenImports = false, includeResults = true) => {
     if (!selectedModel?.key) return;
-    const modelKey = selectedModel.key.replace(/^models\//, '');
     const results = includeResults && optResult ? buildResults(optElapsed) : undefined;
+    // a composition is downloaded as the scenario file it stands for, its members imported (ADR 0174)
+    if (selectedModel.composition) {
+      const data = structuredClone(selectedModel.rawContent ?? {});
+      if (results) data.optimization = { ...(data.optimization ?? {}), results };
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([yamlDump.dump(data, { sortKeys: false, lineWidth: -1 })], { type: 'text/yaml' }));
+      a.download = `${COMPOSITION_NAME}.yaml`;
+      a.click();
+      const n = results?.pareto_front?.length ?? 0;
+      message.success(n > 0 ? t('sim.msg.dl_model_with_pareto', { n }) : t('sim.msg.dl_model_no_opt'));
+      return;
+    }
+    const modelKey = selectedModel.key.replace(/^models\//, '');
     try {
       const r = await fetch(`${API_BASE}/optimizer/export-model`, {
         method: 'POST',

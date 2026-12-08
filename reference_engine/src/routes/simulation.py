@@ -54,6 +54,8 @@ class SimulationStartRequest(BaseModel):
     sim_runs: int = 1
     seed: Optional[int] = None
     solver: Optional[str] = None
+    # the model itself, such as a composition of models (ADR 0174), instead of the file model_name in folder
+    model: Optional[Dict[str, Any]] = None
 
 
 class SimulationStepRequest(BaseModel):
@@ -83,6 +85,7 @@ async def start_simulation(request: SimulationStartRequest):
             sim_runs=max(1, request.sim_runs),
             seed=request.seed,
             solver=request.solver,
+            model_data=request.model,
         )
         if result['success']:
             return result

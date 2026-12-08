@@ -16,6 +16,7 @@ test.describe('plugins', () => {
       await expect(page.getByTestId(`plugin-library-${id}`)).toBeVisible({ timeout: 60_000 });
     }
     await page.keyboard.press('Escape');
+    await expect(page.getByTestId('plugin-library')).toBeHidden();
     for (const id of ['ve_graph', 'model_compose', 'body_map']) await addPage(page, id);
     for (const id of ['ve_graph', 'model_compose', 'body_map']) {
       await expect(page.getByTestId(`plugin-rail-${id}`)).toBeVisible();

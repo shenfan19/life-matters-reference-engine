@@ -94,6 +94,11 @@ class ReferenceEngine(SessionManagerMixin):
         # Return whether the load succeeded.
         return self.current_model is not None
 
+    def load_model_data(self, data: Dict[str, Any], model_name: str) -> bool:
+        """Loads a model given as data, such as a composition of models (ADR 0174); see load_models."""
+        self.current_model = self.loader.fetch_data(data, model_name)
+        return self.current_model is not None
+
     # ==================== The original CLI functionality (kept compatible) ====================
 
     def run_simulation(self, model_name: str, time_hours: float, folder: Optional[str] = None,

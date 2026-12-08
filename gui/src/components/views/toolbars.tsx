@@ -10,6 +10,7 @@ import { SimControlBar } from '../sim_tab/SimControlBar';
 import { OptControlBar } from '../opt_tab/OptControlBar';
 import { GlobalModelToolbar } from '../sim_tab/GlobalModelToolbar';
 import { ModelPicker } from '../sim_tab/ModelPicker';
+import { CompositionBar } from '../sim_tab/CompositionBar';
 import { ReportButton } from '../sim_tab/ReportButton';
 import type { Core } from '../Simulator/useCore';
 import type { SimulationModule } from '../modules/simulation/useSimulationModule';
@@ -49,7 +50,7 @@ export function modelToolbarOf(core: Core, rightContent?: React.ReactNode) {
       .then(() => message.success(t('sim.ctrl.copy_link_done')))
       .catch(() => message.error(link));
   };
-  return (
+  const toolbar = (
     <GlobalModelToolbar
       onCopyLink={selectedKey && !selectedKey.startsWith('session/') ? copyModelLink : undefined}
       selectedModel={selectedModel} isOtherRunning={runtime.isOtherRunning}
@@ -60,11 +61,25 @@ export function modelToolbarOf(core: Core, rightContent?: React.ReactNode) {
       picker={
         <ModelPicker tree={core.storyTree} selectedKey={selectedKey} title={selectedModel?.title ?? null}
           openedKeys={Object.keys(core.session.modelSessionsRef.current ?? {})}
-          onPick={key => core.handleSelect([key])} t={t} c={c as any} />
+          onPick={key => core.composition.select([key])} t={t} c={c as any} />
       }
       scsMode={scsMode} autoSaveLocal={autoSaveLocal} onAutoSaveLocalChange={setAutoSaveLocal}
       t={t} c={c as any}
     />
+  );
+  const info = selectedModel?.composition;
+  if (!info) return toolbar;
+  const { composition } = core;
+  return (
+    <>
+      {toolbar}
+      <CompositionBar info={info} raw={selectedModel!.rawContent}
+        onReorder={composition.reorder}
+        onRemove={key => composition.select(info.members.filter(m => m !== key))}
+        onSource={composition.setSource}
+        scsMode={scsMode} onSaved={core.loadFileTree}
+        t={t} c={c as any} />
+    </>
   );
 }
 

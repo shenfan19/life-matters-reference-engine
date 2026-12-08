@@ -4,7 +4,7 @@ message: >-
   published. Until then, please cite this repository directly using the
   metadata below.
 title: "LM Reference Engine"
-version: 2.0.2
+version: 2.0.3
 date-released: 2026-12-08
 type: software
 license: MIT

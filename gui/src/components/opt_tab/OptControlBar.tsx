@@ -75,7 +75,7 @@ export function OptControlBar({
             type="primary" size="small"
             icon={!isOtherRunning && optRunning ? <StopOutlined /> : <PlayCircleOutlined />}
             onClick={isOtherRunning ? undefined : (optRunning ? onCancel : onStart)}
-            disabled={!selectedModel || isOtherRunning}
+            disabled={!selectedModel || isOtherRunning || !!selectedModel.composition?.blocked}
             style={{ whiteSpace: 'nowrap' }}
             data-testid="opt-run-button"
           >

@@ -1,9 +1,4 @@
-import os
-import re
-
 from src.model_structure.utils import extract_vars_from_expr
-
-OUTPUT_FOLDER = 'temp_merged_ai'
 
 # Ready-made combinations for demonstrations. Every model named here belongs to the public models
 # repository, so a sample works on a clone of it. Each one is checked against the library when the list
@@ -205,30 +200,3 @@ class ModelCompose:
                 'n_models': len(sample['models']), 'n_shared': len(r['shared']), 'n_coupling': couplings, 'n_conflict': conflicts,
             })
         return {'success': True, 'samples': out}
-
-    # output path for a merge
-
-    def endpoint_suggest_output(self, inputs: dict) -> dict:
-        """Proposes an unused file name under the merge output folder."""
-        names = [re.sub(r'[^a-z0-9]+', '_', str(n).lower()).strip('_') for n in (inputs.get('names') or [])]
-        base = 'merged_' + '_'.join(n for n in names[:3] if n)
-        if len(names) > 3:
-            base += f'_plus{len(names) - 3}'
-        base = base[:60].rstrip('_') or 'merged_model'
-        root = self.ctx.models_directory
-        candidate, i = base, 2
-        while os.path.exists(os.path.join(root, OUTPUT_FOLDER, candidate + '.yaml')):
-            candidate = f'{base}_{i}'
-            i += 1
-        return {'success': True, 'folder': OUTPUT_FOLDER, 'filename': candidate + '.yaml',
-                'output_path': f'{OUTPUT_FOLDER}/{candidate}.yaml'}
-
-    def endpoint_check_output(self, inputs: dict) -> dict:
-        """Accepts only a plain file name under the merge output folder that does not exist yet."""
-        filename = str(inputs.get('filename') or '').strip()
-        if not re.fullmatch(r'[A-Za-z0-9_\-]{1,80}\.yaml', filename):
-            return {'success': False, 'error': 'invalid_name'}
-        path = f'{OUTPUT_FOLDER}/{filename}'
-        if os.path.exists(os.path.join(self.ctx.models_directory, OUTPUT_FOLDER, filename)):
-            return {'success': False, 'exists': True, 'error': 'exists', 'output_path': path}
-        return {'success': True, 'output_path': path}

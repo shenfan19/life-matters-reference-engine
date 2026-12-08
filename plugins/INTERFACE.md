@@ -270,4 +270,4 @@ Two further extension points are not plugin folders. Both are described in ADR 0
 | `sbml_importer` | 📋 planned | Convert SBML/CellML to LM YAML |
 | `report_latex` | 📋 planned | Export simulation report as LaTeX / PDF |
 | `ve_graph` | ✅ bundle plugin | Draggable graph of the variables and equations of the selected model, see `ve_graph/docs/` |
-| `model_compose` | ✅ bundle plugin | Join ticked models through shared variables, flag write conflicts, merge into a new model, see `model_compose/docs/` |
+| `model_compose` | ✅ bundle plugin | Show how the models selected together are joined through shared variables, flag write conflicts, see `model_compose/docs/` |

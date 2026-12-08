@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Models in this library are built to be combined. A scenario imports components, and the components read each other's variables by name. Before combining, a modeler needs to know which variables two models share, who produces a value and who consumes it, and whether combining creates a conflict. The plugin answers those questions from the models themselves, so the decision to merge is made with the structure in view.
+Models in this library are built to be combined. A scenario imports components, and the components read each other's variables by name. Before combining, a modeler needs to know which variables two models share, who produces a value and who consumes it, and whether combining creates a conflict. The plugin answers those questions from the models themselves, so the decision to combine them is made with the structure in view.
 
 ## 2. Why the model tree does the selecting
 
@@ -27,31 +27,19 @@ The status of a variable follows from the roles.
 
 - Only readers, or readers and models that merely declare it: shared input or parameter. Nothing is wrong, and it is drawn neutral.
 - One writer and at least one reader: a coupling. The writer's result feeds the others. This is the useful case, drawn green.
-- Two or more writers: a conflict, drawn red with a mark. Whatever each writer does to the variable, the merged model applies all of it.
+- Two or more writers: a conflict, drawn red with a mark. Whatever each writer does to the variable, the composition applies all of it.
 
 A model that reads and writes the same variable counts as a writer, since the usual form of a state update reads its own state.
 
-The differences in unit, type and value are separate from the status, shown as an amber outline and listed in the panel. They matter because of how the merge treats declarations.
+The differences in unit, type and value are separate from the status, shown as an amber outline and listed in the panel. They matter because of how imports treat declarations.
 
-## 5. The merge
+## 5. What the composition does with the models
 
-The merge button uses the loader's merge, the same one the library editor uses, through `POST /api/merge`. The plugin does not write files itself. That keeps one writer, so the write protection of the public deployment mode and its handling of session mode apply unchanged. In that mode no file is written and the merged text is downloaded instead.
+The plugin does not put models together. The project does, by importing the selected models in their order (ADR 0174), and the plugin shows what that import does to the models. What it does, as observed on the loader:
 
-Steps after pressing the button:
-
-1. The plugin asks for an unused file name under `temp_merged_ai/`, built from the model names.
-2. A dialog lists the models and shows a warning when conflicts exist. The user can edit the file name.
-3. On confirmation the name is checked. It may use only letters, digits, underscore and hyphen, end in `.yaml`, and must not exist. The folder is fixed, so the plugin cannot write elsewhere.
-4. The ticked model keys are posted in tick order, and the result is validated through `POST /api/validate`. The dialog reports the saved path and the validation outcome.
-
-What the merge does to the models, as observed on the loader and recorded in ADR 0158.
-
-- A shared variable is declared once in the result, and the declaration from the model ticked later replaces the earlier one. A unit or value difference therefore resolves silently in favor of the later model, which is why differences are listed before the merge and the panel says the later model wins.
-- Equations with different names are all kept. Two models that write the same variable through differently named equations leave both equations in the result, and the variable is updated by both in every step.
+- A shared variable is declared once, and the declaration of the member later in the order replaces the earlier one. A unit or value difference therefore resolves silently in favor of the later member, which is why differences are listed and the panel says the later member wins.
+- Equations with different names are all kept. Two models that write the same variable through differently named equations leave both equations in the composition, and the variable is updated by both in every step.
 - Equations with the same name replace each other, and the later one is kept.
-- The merged file is written under the models directory in a folder starting with `temp_`, which the models repository ignores, so a trial merge does not enter version control. Moving a result into the library is a separate, deliberate step.
-
-The new file appears in the model tree after the tree is reloaded.
 
 ## 6. Layout and interaction
 
@@ -73,20 +61,19 @@ The sample list serves demonstrations, where a good picture matters more than a 
 
 The list is checked every time it is requested. The backend runs the ordinary analysis on each sample, and a sample is offered only if every model loads, the counts match its expectation, and, for a coupling or conflict sample, every model shares a variable with another one. A model that is renamed, moved or changed enough to break the sample therefore removes the sample from the list, instead of showing a wrong picture. The checks use counts and not exact variable names, so ordinary edits to a model do not remove its sample.
 
-Choosing a sample asks the host to tick the models, so the tree, the graph and the merge button all see the same selection. This is why the page sends `lm-set-models` and does not draw the sample on its own.
+Choosing a sample asks the host to tick the models, so the library, the graph and the composition all see the same selection. This is why the page sends `lm-set-models` and does not draw the sample on its own.
 
 ## 8. Known limits
 
 - Detection is by variable name. Two models that use one name for different things look shared, and two that use different names for the same quantity do not. Unit and value differences are the only hint of the first case.
 - At most 12 models are analysed in one request.
-- Only structure is analysed. The plugin does not run the merged model, so a merge that passes validation can still behave badly.
+- Only structure is analysed. The plugin does not run the composition, so one that passes validation can still behave badly.
 - A variable that no ticked model declares is not drawn, even when several of them use it.
-- The ticked list is kept for the session but not across a reload.
+- The selection is the project's, kept across a reload with the project (ADR 0174).
 - Session models that exist only in the browser cannot be ticked.
 - The sample list is a hand-written set. A random choice of connected models from the whole library is not offered, because it would load many models on every click and could pick pairs that look poor on a slide.
 
 ## 9. Possible extensions
 
 - List variables that a ticked model reads but no ticked model provides, as the open inputs of a combination.
-- Offer an order for the merge, since the later model wins on declarations.
-- Run a short simulation of the merged file and show the key variables.
+- Suggest an order for the members, since the later member wins on declarations.

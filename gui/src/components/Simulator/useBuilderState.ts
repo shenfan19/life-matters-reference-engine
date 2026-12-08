@@ -1,7 +1,7 @@
-// useBuilderState.ts — builder-mode dialogs (merge/new-file/upload/import) + session model cache
+// useBuilderState.ts — builder-mode dialogs (new-file/split/upload/import) + session model cache
 //
-// Owns: builderCheckedFiles, builderSessionMetas, builderAutoEditKey, mergeDialogOpen,
-//   mergeOutPath, newFileDialogOpen, newFilePath, merging, creatingFile, sessionModels
+// Owns: builderCheckedFiles, builderSessionMetas, builderAutoEditKey, newFileDialogOpen,
+//   newFilePath, creatingFile, splitting, sessionModels
 // Receives: builderOpen/setBuilderOpen + centerTab/prevTabRef (owned by parent, since
 //   switchCenterTab needs builderOpen before this hook can run), file-tree handles
 //   (loadFileTree/loadFileContent/setSelectedKey), session handles (clearSession/
@@ -65,11 +65,8 @@ export function useBuilderState({
   const [builderCheckedFiles, setBuilderCheckedFiles] = useState<string[]>([]);
   const [builderSessionMetas, setBuilderSessionMetas] = useState<Record<string, any>>({});
   const [builderAutoEditKey, setBuilderAutoEditKey] = useState<string | undefined>();
-  const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
-  const [mergeOutPath, setMergeOutPath] = useState('models/scenarios/merged.yaml');
   const [newFileDialogOpen, setNewFileDialogOpen] = useState(false);
   const [newFilePath, setNewFilePath] = useState('');
-  const [merging, setMerging] = useState(false);
   const [creatingFile, setCreatingFile] = useState(false);
   const [splitting, setSplitting] = useState(false);
 
@@ -124,58 +121,11 @@ export function useBuilderState({
     });
   };
 
-  const handleMerge = async () => {
-    setMerging(true);
-    try {
-      const r = await fetch('/api/merge', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ files: builderCheckedFiles, output_path: mergeOutPath }),
-      });
-      const d = await r.json();
-      if (!d.success) { message.error(`${t('sim.msg.merge_failed')}: ${d.detail || d.error || ''}`); return; }
-
-      if (d.scs_mode && d.raw) {
-        // SCS mode: load merged content as a session model
-        const raw = d.raw;
-        const baseName = (mergeOutPath.trim() || 'merged').replace(/\.ya?ml$/i, '').replace(/[^a-zA-Z0-9_\-.]/g, '_');
-        const filename = `${baseName}.yaml`;
-        const modelKey = `session/${filename}`;
-        const modelName = raw?.metadata?.name || filename.replace(/\.ya?ml$/i, '');
-        const model: ModelFile = {
-          key: modelKey, title: modelName, path: modelKey,
-          type: raw.type, category: raw.category,
-          content: raw, rawContent: raw,
-          metadata: raw.metadata, variables: raw.variables,
-          equations: raw.equations, simulation: raw.simulation,
-          optimization: raw.optimization, imports: raw.imports,
-          folder: 'session', validated: undefined, validationErrors: [],
-        };
-        setSelectedKey(modelKey);
-        setBuilderSessionMetas(p => ({ ...p, [modelKey]: d.raw }));
-        setBuilderCheckedFiles(prev => prev.includes(modelKey) ? prev : [...prev, modelKey]);
-        setBuilderAutoEditKey(modelKey);
-        openBuilder();
-        setSessionModels(prev => {
-          const next = [model, ...prev.filter(m => m.key !== modelKey)].slice(0, 10);
-          saveSession(next);
-          return next;
-        });
-        message.success(t('sim.msg.merge_done_editor'));
-      } else {
-        message.success(t('sim.msg.merge_done'));
-        loadFileTree();
-      }
-      setMergeDialogOpen(false);
-    } catch (e: any) { message.error(String(e)); }
-    finally { setMerging(false); }
-  };
-
   // Split a single selected file into its component YAML files
   // (backend /api/split, models/components/splitted_<name>/). Disabled in SCS
   // mode at the call site — the backend endpoint unconditionally 403s under
-  // SCS_MODE (app_state.check_write()), unlike merge there is no "return raw
-  // content for a session model" fallback because split fans out into N files,
-  // not one, so there is nothing sensible to hand back to the browser.
+  // SCS_MODE (app_state.check_write()): split fans out into N files, so there is no
+  // single model to hand back to the browser as a session model.
   const handleSplit = async () => {
     if (builderCheckedFiles.length !== 1) return;
     setSplitting(true);
@@ -381,11 +331,10 @@ export function useBuilderState({
   return {
     sessionModels,
     builderCheckedFiles, builderSessionMetas, builderAutoEditKey,
-    mergeDialogOpen, setMergeDialogOpen, mergeOutPath, setMergeOutPath,
     newFileDialogOpen, setNewFileDialogOpen, newFilePath, setNewFilePath,
-    merging, creatingFile, splitting,
+    creatingFile, splitting,
     openBuilder, closeBuilder, handleBuilderSessionUpdate, toggleBuilderFile, uncheckBuilderFile,
-    handleMerge, handleSplit, handleCreateFile, handleBuilderUpload, handleImportFile,
+    handleSplit, handleCreateFile, handleBuilderUpload, handleImportFile,
     reloadFromYAML, navigateToRunning, blockIfRunning, runningModelTitle,
     selectSessionModel, clearSessionModel,
   };

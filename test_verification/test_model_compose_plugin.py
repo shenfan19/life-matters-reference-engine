@@ -1,15 +1,11 @@
-"""Regression test for the model_compose plugin, PluginContext.load_model(validate=False), and the
-success path of POST /api/merge in both write modes. The models are written into a temporary
-models directory, so the test does not depend on the model library."""
+"""Regression test for the model_compose plugin and PluginContext.load_model(validate=False). The models are
+written into a temporary models directory, so the test does not depend on the model library."""
 
 import importlib.util
 import sys
 from pathlib import Path
 
 import pytest
-import yaml
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -141,60 +137,6 @@ def test_compose_reports_a_bad_path_and_keeps_the_rest(compose):
 
 def test_compose_without_paths_fails(compose):
     assert compose.endpoint_compose({})['success'] is False
-
-
-def test_suggest_output_avoids_existing_files(compose, models_dir):
-    first = compose.endpoint_suggest_output({'names': ['Heater', 'window']})
-    assert first['output_path'] == 'temp_merged_ai/merged_heater_window.yaml'
-    (models_dir / 'temp_merged_ai').mkdir()
-    (models_dir / 'temp_merged_ai' / 'merged_heater_window.yaml').write_text('x', encoding='utf-8')
-    second = compose.endpoint_suggest_output({'names': ['Heater', 'window']})
-    assert second['output_path'] == 'temp_merged_ai/merged_heater_window_2.yaml'
-
-
-@pytest.mark.parametrize('name', ['../x.yaml', 'a/b.yaml', 'x.txt', '.yaml', 'x y.yaml', ''])
-def test_check_output_refuses_unsafe_names(compose, name):
-    assert compose.endpoint_check_output({'filename': name}) == {'success': False, 'error': 'invalid_name'}
-
-
-def test_check_output_refuses_an_existing_file(compose, models_dir):
-    assert compose.endpoint_check_output({'filename': 'm.yaml'})['success'] is True
-    (models_dir / 'temp_merged_ai').mkdir()
-    (models_dir / 'temp_merged_ai' / 'm.yaml').write_text('x', encoding='utf-8')
-    r = compose.endpoint_check_output({'filename': 'm.yaml'})
-    assert r['success'] is False and r['exists'] is True
-
-
-@pytest.fixture
-def merge_client(models_dir):
-    saved = (app_state.loader_engine, app_state.MODELS_DIR, app_state.SCS_MODE)
-    app_state.loader_engine = LoaderEngine(models_directory=str(models_dir))
-    app_state.MODELS_DIR = models_dir
-    app = FastAPI()
-    app.include_router(files_routes.router)
-    yield TestClient(app)
-    app_state.loader_engine, app_state.MODELS_DIR, app_state.SCS_MODE = saved
-
-
-def test_merge_route_in_write_mode_writes_the_file(merge_client, models_dir):
-    app_state.SCS_MODE = False
-    r = merge_client.post('/api/merge', json={'files': ['fx/heater.yaml', 'fx/window.yaml'], 'output_path': 'temp_merged_ai/m.yaml'})
-    assert r.status_code == 200 and r.json()['success'] is True
-    merged = yaml.safe_load((models_dir / 'temp_merged_ai' / 'm.yaml').read_text(encoding='utf-8'))
-    assert set(merged['equations']) == {'heat', 'leak'}
-    # a shared declaration takes the value of the model given later
-    assert merged['variables']['setpoint']['value'] == 21.0
-
-
-def test_merge_route_in_scs_mode_returns_the_merged_model_without_writing(merge_client, models_dir):
-    app_state.SCS_MODE = True
-    r = merge_client.post('/api/merge', json={'files': ['fx/heater.yaml', 'fx/window.yaml'], 'output_path': 'temp_merged_ai/m.yaml'})
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body['scs_mode'] is True
-    assert set(body['raw']['equations']) == {'heat', 'leak'}
-    assert set(yaml.safe_load(body['yaml_text'])['equations']) == {'heat', 'leak'}
-    assert not (models_dir / 'temp_merged_ai').exists()
 
 
 def test_samples_are_dropped_when_their_models_are_missing(compose):

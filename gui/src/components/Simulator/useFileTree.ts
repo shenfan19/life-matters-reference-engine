@@ -14,6 +14,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { DataNode, ModelFile } from '../../types';
 import { API_BASE, readSP } from '../sim_tab/simUtils';
 import { routeFor } from '../../core/projectStore';
+import { isCompositionKey, compositionKey, memberName, type Composition, type CompositionInfo } from '../../core/composition';
 
 interface UseFileTreeParams {
   storyTree: DataNode[];
@@ -25,6 +26,8 @@ interface UseFileTreeParams {
   setCenterTab: (tab: 'intro' | 'simulation' | 'optimization' | 'builder') => void;
   t: (key: string, params?: Record<string, string | number>) => string;
   projectId: string;
+  // the members and sources of the project's composition, read when a composition key is loaded (ADR 0174)
+  compositionOf: () => Composition | null;
 }
 
 // The model tree is the same for every project. Projects that open together ask for it at once; they share
@@ -39,7 +42,7 @@ function fetchTree(): Promise<any> {
 
 export function useFileTree({
   storyTree, setStoryTree, setExpandedKeys, setLoadedModels,
-  setConfirmedModel, onModelSelect, setCenterTab, t, projectId,
+  setConfirmedModel, onModelSelect, setCenterTab, t, projectId, compositionOf,
 }: UseFileTreeParams) {
   const [treeLoading, setTreeLoading] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(() => routeFor(projectId)?.key ?? readSP(projectId)?.selectedKey ?? null);
@@ -81,7 +84,51 @@ export function useFileTree({
     }
   };
 
+  // A composition is built and resolved by the backend from the members and sources the project holds. When the
+  // members declare a variable with different types it still opens, with no variables, so the conflict can be shown;
+  // it cannot be run.
+  const loadComposition = async (key: string, opts: { preserveTab?: boolean }): Promise<ModelFile | null> => {
+    const comp = compositionOf();
+    if (!comp || compositionKey(comp.members) !== key) return null;
+    setTreeLoading(true);
+    try {
+      const r = await fetch(`${API_BASE}/composition`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ members: comp.members, sources: comp.sources }),
+      });
+      const d = await r.json();
+      if (!r.ok) { message.error(`${t('sim.msg.load_failed')}: ${d?.detail ?? r.status}`); return null; }
+      const info: CompositionInfo = {
+        members: comp.members, sources: comp.sources,
+        taken: d.sources, blocks: d.blocks,
+        sharedWrites: d.conflicts?.shared_writes ?? [], typeMismatch: d.conflicts?.type_mismatch ?? [],
+        yamlText: d.yaml_text ?? '', blocked: !d.success, error: d.error,
+      };
+      const raw = d.raw;
+      const resolved = d.resolved ?? { metadata: {}, variables: {}, equations: {}, simulation: raw.simulation, optimization: {} };
+      const title = t('sim.combo.title', { names: comp.members.map(memberName).join(' + ') });
+      const content = { ...raw, ...resolved, metadata: { ...raw.metadata, ...resolved.metadata, name: title } };
+      const model: ModelFile = {
+        key, title, path: key, content, rawContent: raw, metadata: content.metadata,
+        variables: content.variables, equations: content.equations, simulation: content.simulation,
+        optimization: content.optimization, imports: raw.imports, provenance: content.provenance,
+        validated: undefined, validationErrors: [], composition: info,
+      };
+      setLoadedModels(prev => ({ ...prev, [key]: model }));
+      setConfirmedModel(model);
+      onModelSelect(model);
+      if (!opts.preserveTab) setCenterTab('intro');
+      return model;
+    } catch (e: any) {
+      message.error(`${t('sim.msg.load_failed')}: ${e.message}`);
+      return null;
+    } finally {
+      setTreeLoading(false);
+    }
+  };
+
   const loadFileContent = async (filePath: string, opts: { preserveTab?: boolean } = {}): Promise<ModelFile | null> => {
+    if (isCompositionKey(filePath)) return loadComposition(filePath, opts);
     setTreeLoading(true);
     try {
       const cleanPath = filePath.replace(/^models\//, '');

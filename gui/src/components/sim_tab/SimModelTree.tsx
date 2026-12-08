@@ -3,8 +3,8 @@ import { Button, Empty, Input, Spin, Tooltip, Tree } from 'antd';
 import {
   CaretRightFilled, CloseCircleOutlined, ClusterOutlined, FilterOutlined,
   FolderOutlined, LoadingOutlined, ReloadOutlined,
-  UnorderedListOutlined, EditOutlined, PlusOutlined, MergeCellsOutlined, UploadOutlined,
-  ScissorOutlined, StarFilled, StarOutlined,
+  UnorderedListOutlined, EditOutlined, PlusOutlined, UploadOutlined,
+  ScissorOutlined, StarFilled, StarOutlined, CheckSquareOutlined,
 } from '@ant-design/icons';
 import type { DataNode, ModelFile } from '../../types';
 import { getC } from '../../core/theme';
@@ -40,7 +40,6 @@ export interface SimModelTreeProps {
   onToggleBuilderFile?: (key: string) => void;
   onOpenBuilder?: () => void;
   onNewFile?: () => void;
-  onMergeFiles?: () => void;
   onSplitFile?: () => void;
   splitting?: boolean;
   onImportFile?: () => void;
@@ -61,7 +60,15 @@ export interface SimModelTreeProps {
   filterLabel?: string | null;
   filterCount?: number;
   onClearFilter?: () => void;
+  // A click on a model (ADR 0174): with Ctrl or Cmd it is added to the selection or taken out, with Shift the models
+  // between the last one clicked and this one are added; `order` is the models as the library shows them.
+  onPick?: (key: string, mods: { add: boolean; range: boolean }, order: string[]) => void;
+  // the switch that shows a checkbox on every model
+  pickMany?: boolean;
+  onTogglePickMany?: () => void;
 }
+
+const modsOf = (e: React.MouseEvent | MouseEvent) => ({ add: e.ctrlKey || e.metaKey, range: e.shiftKey });
 
 // A model matches the search text when the text is part of its title or of its path.
 const matchesText = (n: any, text: string) =>
@@ -96,7 +103,6 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
   onToggleBuilderFile,
   onOpenBuilder,
   onNewFile,
-  onMergeFiles,
   onSplitFile,
   splitting = false,
   onImportFile,
@@ -114,6 +120,9 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
   filterLabel = null,
   filterCount = 0,
   onClearFilter,
+  onPick,
+  pickMany = false,
+  onTogglePickMany,
 }) => {
   const favorites = useFavorites();
   const favSet = React.useMemo(() => new Set(favorites), [favorites]);
@@ -156,6 +165,20 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
     return keys;
   }, [filteredTree, filterText]);
   const treeExpanded = filterText ? filteredFolders : expandedKeys;
+  // the models in the order the library shows them, for a Shift click
+  const shownOrder = React.useMemo(() => {
+    if (storyViewMode === 'list') return storyList.map(n => String(n.key));
+    const open = new Set(treeExpanded.map(String));
+    const out: string[] = [];
+    const walk = (nodes: DataNode[]) => nodes.forEach(n => {
+      if (n.isLeaf) out.push(String(n.key));
+      else if (open.has(String(n.key))) walk(n.children || []);
+    });
+    walk(filteredTree);
+    return out;
+  }, [storyViewMode, storyList, treeExpanded, filteredTree]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pickKey = (key: string, e: React.MouseEvent) =>
+    onPick ? onPick(key, modsOf(e), shownOrder) : handleSelect([key]);
 
   // Builder mode: custom title renderer with checkbox for leaf nodes
   const builderTitleRender = (node: any) => {
@@ -203,7 +226,7 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
         </span>
       );
     }
-    const isSelected = node.key === selectedKey;
+    const isSelected = node.key === selectedKey || (multiCheckedKeys.length > 1 && multiCheckedKeys.includes(String(node.key)));
     const isRunning = node.key === runningModelKey;
     const hasSession = sessionKeys.has(node.key);
     return (
@@ -280,13 +303,6 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
                 style={{ color: c.primary, padding: '0 4px' }}
               />
             </Tooltip>
-            <Tooltip title={builderCheckedFiles.length >= 2 ? t('sim.tree.merge_files') : t('sim.tree.select_files')}>
-              <Button size="small" type="text" icon={<MergeCellsOutlined />}
-                onClick={onMergeFiles}
-                disabled={builderCheckedFiles.length < 2}
-                style={{ color: builderCheckedFiles.length >= 2 ? c.primary : c.textMute, padding: '0 4px' }}
-              />
-            </Tooltip>
             <Tooltip title={
               scsMode ? t('sim.tree.split_scs_disabled')
                 : builderCheckedFiles.length === 1 ? t('sim.tree.split_file') : t('sim.tree.select_one_file')
@@ -300,6 +316,13 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
           </>
         ) : multiSelectMode ? (
           <>
+            {onTogglePickMany && (
+              <Tooltip title={t('sim.tree.pick_many')}>
+                <Button size="small" type="text" icon={<CheckSquareOutlined />} data-testid="model-tree-pick-many"
+                  aria-pressed={pickMany} onClick={onTogglePickMany}
+                  style={{ color: pickMany ? c.primary : c.textMute, padding: '0 3px' }} />
+              </Tooltip>
+            )}
             <span style={{ color: c.textMute, fontSize: 'calc(var(--lm-font-size, 14px) * 0.8571)' }}>
               {t('sim.tree.multi_ticked', { n: multiCheckedKeys.length })}
             </span>
@@ -314,6 +337,13 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
           </>
         ) : (
           <>
+            {onTogglePickMany && (
+              <Tooltip title={t('sim.tree.pick_many')}>
+                <Button size="small" type="text" icon={<CheckSquareOutlined />} data-testid="model-tree-pick-many"
+                  aria-pressed={pickMany} onClick={onTogglePickMany}
+                  style={{ color: pickMany ? c.primary : c.textMute, padding: '0 3px' }} />
+              </Tooltip>
+            )}
             <Tooltip title={t('sim.tree.import_yaml')}>
               <Button size="small" type="text" icon={<UploadOutlined />}
                 onClick={onImportFile}
@@ -354,7 +384,7 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
               const isSel = !checkboxMode && selectedKey === key;
               return (
                 <div key={key} className="lm-model-row" data-testid={`model-favorite-row-${key}`}
-                  onClick={() => (checkboxMode ? toggleChecked?.(key) : handleSelect([key]))}
+                  onClick={e => (checkboxMode ? toggleChecked?.(key) : pickKey(key, e))}
                   style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px 6px', borderRadius: 4, cursor: 'pointer',
                     background: isSel ? c.rowHover : 'transparent' }}>
                   {checkboxMode && (
@@ -479,8 +509,9 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
                 />
               ) : (
                 <Tree expandedKeys={treeExpanded} onExpand={setExpandedKeys}
-                  selectedKeys={selectedKey ? [selectedKey] : []}
-                  onSelect={handleSelect}
+                  multiple
+                  selectedKeys={multiCheckedKeys.length > 1 ? multiCheckedKeys : selectedKey ? [selectedKey] : []}
+                  onClick={(e, node) => { if (node.isLeaf) pickKey(String(node.key), e as React.MouseEvent); }}
                   treeData={filteredTree}
                   titleRender={normalTitleRender}
                 />
@@ -490,12 +521,12 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
                 {storyList.length === 0
                   ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('sim.scene.no_scenarios')} style={{ marginTop: 16 }} />
                   : storyList.map((m: any) => {
-                      const isSelected = selectedKey === m.key;
+                      const isSelected = selectedKey === m.key || (multiCheckedKeys.length > 1 && multiCheckedKeys.includes(String(m.key)));
                       const isRunning = m.key === runningModelKey;
                       return (
                       <div key={m.key} className="lm-model-row"
                         data-testid={`model-tree-row-${m.key}`}
-                        onClick={() => (checkboxMode ? toggleChecked?.(m.key) : handleSelect([m.key]))}
+                        onClick={e => (checkboxMode ? toggleChecked?.(m.key) : pickKey(String(m.key), e))}
                         style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 8px', borderRadius: 4,
                           cursor: 'pointer',
                           background: isSelected && !checkboxMode ? c.rowHover : 'transparent', color: c.text }}>

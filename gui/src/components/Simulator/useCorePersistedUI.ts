@@ -21,6 +21,9 @@ interface Params {
   sectionWeights: Record<string, number>;
   // the pages of the project: the order of the rail, the buttons hidden from it, the page beside the main one
   railPages: string[];
+  members: string[];
+  sources: Record<string, string>;
+  pickMany: boolean;
   sidePage: string | null;
   sideShare: number;
   sideAt: 'left' | 'right';
@@ -30,7 +33,7 @@ interface Params {
 export function useCorePersistedUI({
   storyTree, setExpandedKeys, expandedKeys, loadFileTree, loadFileContent,
   selectedKey, sessionReadyRef, sessionEditedRef,
-  mode, openSections, sectionWeights, railPages, sidePage, sideShare, sideAt, projectId,
+  mode, openSections, sectionWeights, railPages, sidePage, sideShare, sideAt, members, sources, pickMany, projectId,
 }: Params) {
   // ── load tree on mount + restore selected model ──────────────────────────────
   useEffect(() => {
@@ -64,7 +67,7 @@ export function useCorePersistedUI({
     const current = readSP(projectId) || {};
     writeSP(projectId, {
       ...current, selectedKey, mode, openSections: [...openSections], sectionWeights, expandedKeys,
-      railPages, sidePage, sideShare, sideAt,
+      railPages, sidePage, sideShare, sideAt, members, sources, pickMany,
     });
-  }, [selectedKey, mode, openSections, sectionWeights, expandedKeys, railPages, sidePage, sideShare, sideAt]);
+  }, [selectedKey, mode, openSections, sectionWeights, expandedKeys, railPages, sidePage, sideShare, sideAt, members, sources, pickMany]);
 }

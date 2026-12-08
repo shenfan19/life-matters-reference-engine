@@ -75,14 +75,18 @@ class SessionManagerMixin:
         sim_runs: int = 1,
         seed: Optional[int] = None,
         solver: Optional[str] = None,
+        model_data: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        """Start a new simulation session (GUI path). `solver` names the solver the session runs on (default: the process default).
+        """Start a new simulation session (GUI path). `model_data`, when given, is the model itself, such as a
+        composition of models (ADR 0174), named `model_name`; otherwise the model is the file `model_name` in `folder`. `solver` names the solver the session runs on (default: the process default).
 
         Creates an independent model copy for each MC run, applies parameter
         sampling, and returns the session ID.
         """
         try:
-            if not self.load_models([model_name], folder):
+            loaded = (self.load_model_data(model_data, model_name) if model_data is not None
+                      else self.load_models([model_name], folder))
+            if not loaded:
                 return {"success": False, "error": self.loader.last_error or f"Failed to load model: {model_name}"}
 
             base_model = self.current_model

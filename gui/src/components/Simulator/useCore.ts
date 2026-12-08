@@ -25,6 +25,8 @@ import { useBuilderState } from './useBuilderState';
 import { useCorePersistedUI } from './useCorePersistedUI';
 import { routeTabToCenterTab, type CenterTab } from '../../core/urlRoute';
 import { DEFAULT_RAIL_PAGES } from '../views/registry';
+import { useComposition } from './useComposition';
+import type { Composition, Sources } from '../../core/composition';
 
 type Handler = (payload?: any) => void;
 
@@ -110,6 +112,16 @@ export function useCore({
   const [sideShare, setSideShare] = useState<number>(() => savedPages?.sideShare ?? (savedPages?.sidePage !== undefined ? 0.5 : 0.22));
   const [sideAt, setSideAt] = useState<'left' | 'right'>(() => savedPages?.sideAt ?? (savedPages?.sidePage !== undefined ? 'right' : 'left'));
 
+  // ── models selected together (ADR 0174) ─────────────────────────────────────
+  // The members of the project's composition in import order, the member each block of settings comes from, and
+  // whether the library shows a checkbox on every model. A composition link names its members and sources.
+  const linkedComposition = routeFor(projectId)?.composition ?? null;
+  const [members, setMembers] = useState<string[]>(() => linkedComposition?.members ?? savedPages?.members ?? []);
+  const [sources, setSources] = useState<Sources>(() => linkedComposition?.sources ?? savedPages?.sources ?? {});
+  const [pickMany, setPickMany] = useState<boolean>(() => savedPages?.pickMany ?? false);
+  const compositionRef = useRef<Composition | null>(null);
+  compositionRef.current = members.length >= 2 ? { members, sources } : null;
+
   // ── model library ────────────────────────────────────────────────────────────
   const {
     treeLoading, selectedKey, setSelectedKey, runningModelKey, setRunningModelKey,
@@ -118,6 +130,7 @@ export function useCore({
   } = useFileTree({
     storyTree, setStoryTree, setExpandedKeys, setLoadedModels,
     setConfirmedModel, onModelSelect, setCenterTab, t, projectId,
+    compositionOf: () => compositionRef.current,
   });
 
   // ── left panel sections, shared by the setup columns of simulation and optimization ──
@@ -191,11 +204,10 @@ export function useCore({
   const {
     sessionModels,
     builderCheckedFiles, builderSessionMetas, builderAutoEditKey,
-    mergeDialogOpen, setMergeDialogOpen, mergeOutPath, setMergeOutPath,
     newFileDialogOpen, setNewFileDialogOpen, newFilePath, setNewFilePath,
-    merging, creatingFile, splitting,
+    creatingFile, splitting,
     openBuilder, closeBuilder, handleBuilderSessionUpdate, toggleBuilderFile, uncheckBuilderFile,
-    handleMerge, handleSplit, handleCreateFile, handleBuilderUpload, handleImportFile,
+    handleSplit, handleCreateFile, handleBuilderUpload, handleImportFile,
     reloadFromYAML, navigateToRunning, runningModelTitle,
     selectSessionModel, clearSessionModel,
   } = useBuilderState({
@@ -208,6 +220,11 @@ export function useCore({
   });
   // Reload means the model as the file has it and no results, so the modules clear their results first.
   const reloadModel = () => { events.emit('model:reload'); reloadFromYAML(); };
+
+  const composition = useComposition({
+    members, setMembers, sources, setSources, compositionRef, selectedKey, setSelectedKey, loadFileContent,
+    sessions: modelSessionsRef, persistSession, reloadModel, t,
+  });
 
   // ── runtime: one job at a time ───────────────────────────────────────────────
   const stoppers = useRef(new Map<string, () => void>());
@@ -227,7 +244,7 @@ export function useCore({
   useCorePersistedUI({
     storyTree, setExpandedKeys, expandedKeys, loadFileTree, loadFileContent,
     selectedKey, sessionReadyRef, sessionEditedRef,
-    mode, openSections, sectionWeights, railPages, sidePage, sideShare, sideAt, projectId,
+    mode, openSections, sectionWeights, railPages, sidePage, sideShare, sideAt, members, sources, pickMany, projectId,
   });
 
   // filled by useModules, one entry per view that has a module, in the order of the views
@@ -249,6 +266,7 @@ export function useCore({
     // navigation
     mode, setMode, centerTab, setCenterTab, switchCenterTab,
     pluginViewId, setPluginViewId, pluginView, bundlePlugins,
+    composition, members, sources, pickMany, setPickMany,
     railPages, setRailPages, sidePage, setSidePage, sideShare, setSideShare, sideAt, setSideAt,
     // model library
     storyTree, setStoryTree, expandedKeys, setExpandedKeys, storyViewMode, setStoryViewMode,
@@ -259,11 +277,10 @@ export function useCore({
     // model editor
     builderOpen, setBuilderOpen, importFileRef, builderUploadRef, sessionModels,
     builderCheckedFiles, builderSessionMetas, builderAutoEditKey,
-    mergeDialogOpen, setMergeDialogOpen, mergeOutPath, setMergeOutPath,
     newFileDialogOpen, setNewFileDialogOpen, newFilePath, setNewFilePath,
-    merging, creatingFile, splitting,
+    creatingFile, splitting,
     openBuilder, closeBuilder, handleBuilderSessionUpdate, toggleBuilderFile, uncheckBuilderFile,
-    handleMerge, handleSplit, handleCreateFile, handleBuilderUpload, handleImportFile,
+    handleSplit, handleCreateFile, handleBuilderUpload, handleImportFile,
     reloadFromYAML, reloadModel, selectSessionModel, clearSessionModel,
   };
 }

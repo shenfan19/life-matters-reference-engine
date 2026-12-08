@@ -31,7 +31,7 @@ from .optimizer_problem import build_problem, ProblemError
 def run_optimizer(engine, model_name: str,
                   folder: Optional[str] = None, progress_callback=None,
                   optimizer_override: Optional[Dict] = None,
-                  log_cb=None) -> Dict[str, Any]:
+                  log_cb=None, model_data: Optional[Dict] = None) -> Dict[str, Any]:
     """
     Run the optimizer defined in YAML optimization: block.
     Returns {success, method, objectives, pareto_front, best_x, best_f, n_solutions}.
@@ -39,9 +39,12 @@ def run_optimizer(engine, model_name: str,
 
     optimizer_override: if provided, merges into the YAML optimization: block (GUI overrides YAML).
     Decision variables are defined in optimization.startpoint.regimens (entries with optimize: sub-block).
+    model_data: the model itself, such as a composition of models (ADR 0174), instead of the file model_name.
     """
     # ── load model ────────────────────────────────────────────────────────────
-    if not engine.load_models([model_name], folder):
+    loaded = (engine.load_model_data(model_data, model_name) if model_data is not None
+              else engine.load_models([model_name], folder))
+    if not loaded:
         return {"success": False, "error": engine.loader.last_error or f"Cannot load model: {model_name}"}
 
     base_model = engine.current_model

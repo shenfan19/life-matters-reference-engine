@@ -30,9 +30,9 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
     SECTION_H, storyFilter, setStoryFilter, storyViewMode, setStoryViewMode, treeLoading, total,
     isDarkMode, c, t, handleSelect, handleTreeNodeClick, runningModelKey, runningModelTitle,
     navigateToRunning, builderCheckedFiles, toggleBuilderFile, openBuilder, setNewFileDialogOpen,
-    setMergeDialogOpen, handleSplit, splitting, scsMode, sessionKeys, sessionModels, selectSessionModel,
+    handleSplit, splitting, scsMode, sessionKeys, sessionModels, selectSessionModel,
     clearSessionModel, closeBuilder, selectedModel, language,
-    mergeDialogOpen, merging, handleMerge, mergeOutPath, setMergeOutPath, newFileDialogOpen, creatingFile,
+    newFileDialogOpen, creatingFile,
     handleCreateFile, setNewFilePath, newFilePath,
     railPages, setRailPages, sidePage, setSidePage, sideShare, setSideShare, sideAt, setSideAt,
   } = core;
@@ -115,13 +115,13 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
 
 
   // ── render ────────────────────────────────────────────────────────────────────
-  // ── multi-select for plugins that ask for it (ui.model_selection: multi) ──────
-  const [multiChecked, setMultiChecked] = useState<string[]>([]);
-  // the tree shows checkboxes while a plugin that asked for several models is on either page; the address bar
-  // carries the ticked models only for the main page
+  // ── one selection: the library, the plugins that take several models, and the links (ADR 0174) ─────────────
+  const { composition, members, sources, pickMany, setPickMany } = core;
+  // the library shows checkboxes when the user asks for them, and while a plugin that takes several models is on
+  // either page; the address bar names the composition, or the model, of the main page
   const mainMulti = pluginView?.modelSelection === 'multi' && !builderOpen;
-  const multiSelectMode = mainMulti || (showSide && sidePlugin?.modelSelection === 'multi');
-  // every model leaf of the tree by key, for the plugin that asked for several models
+  const multiSelectMode = pickMany || mainMulti || (showSide && sidePlugin?.modelSelection === 'multi');
+  // every model leaf of the tree by key
   const modelLeaves = useMemo(() => {
     const leaves = new Map<string, { key: string; title: string; path: string }>();
     const walk = (nodes: any[]) => nodes.forEach(n => {
@@ -131,26 +131,26 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
     walk(storyTree);
     return leaves;
   }, [storyTree]);
-  const checkedModels = useMemo(() => {
-    if (!multiSelectMode) return [];
-    return multiChecked.map(k => modelLeaves.get(k)).filter((m): m is { key: string; title: string; path: string } => !!m);
-  }, [multiSelectMode, multiChecked, modelLeaves]);
-  // A multi-select plugin may ask for models by path, with or without the file suffix.
-  const setCheckedByPaths = useCallback((paths: string[]) => {
-    if (!multiSelectMode) return;
+  // what a plugin that takes several models gets: the models selected, in order
+  const checkedModels = useMemo(
+    () => composition.selected.map(k => modelLeaves.get(k)).filter((m): m is { key: string; title: string; path: string } => !!m),
+    [composition.selected, modelLeaves],
+  );
+  // A plugin, or a link of 1.x, may ask for models by path, with or without the file suffix.
+  const selectByPaths = useCallback((paths: string[]) => {
     const keys: string[] = [];
     paths.forEach(p => {
       const key = [p, `${p}.yaml`, `${p}.yml`].find(k => modelLeaves.has(k));
       if (key && !keys.includes(key)) keys.push(key);
     });
-    setMultiChecked(keys);
-  }, [multiSelectMode, modelLeaves]);
-  const checkedPaths = useMemo(() => (mainMulti ? checkedModels.map(m => m.path) : []), [mainMulti, checkedModels]);
+    composition.select(keys);
+  }, [modelLeaves, composition]);
   useUrlSync({
     selectedKey, setSelectedKey, centerTab, setCenterTab, setMode, loadFileContent,
     pluginViewId, setPluginViewId, knownPluginIds: bundlePlugins.map(p => p.id),
-    checkedPaths, applyCheckedPaths: setCheckedByPaths,
-    canApplyChecked: mainMulti && modelLeaves.size > 0,
+    composition: members.length >= 2 ? { members, sources } : null,
+    applyCheckedPaths: selectByPaths, canApplyChecked: modelLeaves.size > 0,
+    openComposition: composition.openLinked,
     paused: builderOpen || !core.focused,
     projectId: core.projectId,
   });
@@ -203,13 +203,15 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
     loadFileContent, handleSelect, handleTreeNodeClick,
     runningModelKey, runningModelTitle, onNavigateToRunning: navigateToRunning,
     builderMode: builderOpen, builderCheckedFiles, onToggleBuilderFile: toggleBuilderFile, onOpenBuilder: openBuilder,
-    onNewFile: () => setNewFileDialogOpen(true), onMergeFiles: () => setMergeDialogOpen(true),
+    onNewFile: () => setNewFileDialogOpen(true),
     onSplitFile: handleSplit, splitting,
     onImportFile: () => importFileRef.current?.click(), onBuilderUpload: () => builderUploadRef.current?.click(),
     scsMode, sessionKeys, onReloadModel: reloadModel,
-    multiSelectMode, multiCheckedKeys: multiChecked,
-    onToggleMultiChecked: key => setMultiChecked(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]),
-    onClearMultiChecked: () => setMultiChecked([]),
+    multiSelectMode, multiCheckedKeys: composition.selected,
+    onToggleMultiChecked: composition.toggle,
+    onClearMultiChecked: () => { if (composition.selected.length > 1) composition.select([composition.selected[0]]); },
+    onPick: composition.pick,
+    pickMany, onTogglePickMany: () => setPickMany(!pickMany),
     sessionModels, onSelectSessionModel: selectSessionModel, onClearSessionModel: clearSessionModel,
   };
 
@@ -252,7 +254,7 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
                 title={pluginView.title}
                 selectedModel={selectedModel}
                 checkedModels={mainMulti ? checkedModels : undefined}
-                onSetModels={setCheckedByPaths}
+                onSetModels={mainMulti ? selectByPaths : undefined}
                 onFilterModels={filterByPaths}
                 onOpenPlugin={openPlugin}
                 isDarkMode={isDarkMode}
@@ -299,7 +301,7 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
                         title={sidePlugin.title}
                         selectedModel={selectedModel}
                         checkedModels={sidePlugin.modelSelection === 'multi' ? checkedModels : undefined}
-                        onSetModels={setCheckedByPaths}
+                        onSetModels={sidePlugin.modelSelection === 'multi' ? selectByPaths : undefined}
                         onFilterModels={filterByPaths}
                         onOpenPlugin={openPlugin}
                         isDarkMode={isDarkMode}
@@ -314,45 +316,6 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
           {sharing && <div style={{ position: 'fixed', inset: 0, zIndex: 1000, cursor: 'col-resize' }} />}
         </div>
       </div>
-
-      {/* ── Merge dialog ── */}
-      <Modal
-        open={mergeDialogOpen}
-        title={t('sim.modal.merge_title')}
-        okText={t('sim.modal.merge_ok')}
-        cancelText={t('sim.control.cancel')}
-        confirmLoading={merging}
-        onOk={handleMerge}
-        onCancel={() => setMergeDialogOpen(false)}
-      >
-        <div style={{ marginBottom: 12, color: c.textSec }}>
-          {t('sim.modal.merge_n_files', { n: builderCheckedFiles.length })}
-          {builderCheckedFiles.map(f => (
-            <div key={f} style={{ fontFamily: 'monospace', fontSize: 12, marginTop: 2, color: c.textMute }}>• {f}</div>
-          ))}
-        </div>
-        {scsMode ? (
-          <>
-            <div style={{ marginBottom: 4, color: c.textSec, fontSize: 12 }}>{t('sim.modal.merge_path_scs')}</div>
-            <Input
-              value={mergeOutPath.replace(/^.*\//, '').replace(/\.ya?ml$/i, '')}
-              onChange={e => setMergeOutPath(e.target.value)}
-              placeholder="merged"
-              style={{ fontFamily: 'monospace' }}
-            />
-          </>
-        ) : (
-          <>
-            <div style={{ marginBottom: 4, color: c.textSec, fontSize: 12 }}>{t('sim.modal.merge_path')}</div>
-            <Input
-              value={mergeOutPath}
-              onChange={e => setMergeOutPath(e.target.value)}
-              placeholder="models/scenarios/merged.yaml"
-              style={{ fontFamily: 'monospace' }}
-            />
-          </>
-        )}
-      </Modal>
 
       {/* ── New file dialog ── */}
       <Modal

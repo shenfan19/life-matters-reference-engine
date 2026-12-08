@@ -8,9 +8,10 @@
 //                   asked for ui.model_selection: multi
 //   plugin -> host  { type: 'lm-ready' }   sent once the plugin can receive; the host
 //                                          answers with another lm-init
-//   plugin -> host  { type: 'lm-set-models', paths: [...] }   asks the host to tick exactly these
-//                                          models in the tree, in this order. Honoured only for
-//                                          a plugin with ui.model_selection: multi
+//   plugin -> host  { type: 'lm-set-models', paths: [...] }   asks the host to select exactly these
+//                                          models, in this order, as the project's composition when
+//                                          there are two or more. Honoured only for a plugin with
+//                                          ui.model_selection: multi
 //   plugin -> host  { type: 'lm-filter-models', paths: [...] | null, label?: string }   shows only these
 //                                          models in the tree, with a bar that clears the filter. null clears it
 //   plugin -> host  { type: 'lm-open-plugin', id: 'model_compose' }   switches to another bundle plugin,

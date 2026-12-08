@@ -21,12 +21,6 @@ logger = logging.getLogger(__name__)
 
 # ── Schemas ────────────────────────────────────────────────────────────────────
 
-class MergeRequest(BaseModel):
-    files: List[str]
-    folders: Optional[List[str]] = None
-    output_path: Optional[str] = None
-
-
 class ValidateRequest(BaseModel):
     file_path: Optional[str] = None
     files: Optional[List[str]] = None
@@ -68,31 +62,6 @@ _FILE_TEMPLATES = {
         "simulation": {"time_unit": "day", "step_size": 3600},
     },
 }
-
-
-def _simple_yaml_merge(files, output_path, models_root):
-    """Simple YAML merge: combine variables/equations/simulation from multiple files."""
-    merged = {'metadata': {'name': 'merged', 'description': '', 'tags': []},
-              'variables': {}, 'equations': {}, 'simulation': {}}
-    for f in (files or []):
-        target = models_root / f.lstrip('/')
-        if not target.exists():
-            continue
-        try:
-            with open(target, encoding='utf-8') as fh:
-                data = safe_load(fh) or {}
-        except Exception:
-            continue
-        merged['variables'].update(data.get('variables') or {})
-        merged['equations'].update(data.get('equations') or {})
-        merged['simulation'].update(data.get('simulation') or {})
-    if output_path:
-        out = models_root / output_path.lstrip('/')
-        out.parent.mkdir(parents=True, exist_ok=True)
-        with open(out, 'w', encoding='utf-8') as fh:
-            yaml.dump(merged, fh, allow_unicode=True, default_flow_style=False,
-                      sort_keys=False, indent=2)
-    return merged
 
 
 def _simple_yaml_validate(file_path, models_root):
@@ -518,57 +487,6 @@ async def validate_model(request: ValidateRequest):
         valid, errs = _simple_yaml_validate(fp, app_state.MODELS_DIR)
         all_errors.extend(errs)
     return {'valid': not all_errors, 'errors': all_errors}
-
-
-# ── Merge ──────────────────────────────────────────────────────────────────────
-
-def _merged_model_to_raw(model) -> dict:
-    """The merged ModelStructure as the plain dict its exported YAML would hold."""
-    import tempfile
-    fd, tmp = tempfile.mkstemp(suffix='.yaml')
-    os.close(fd)
-    try:
-        model.export_to_yaml(tmp)
-        with open(tmp, 'r', encoding='utf-8') as fh:
-            return safe_load(fh) or {}
-    finally:
-        os.unlink(tmp)
-
-
-@router.post("/api/merge")
-async def merge_models(request: MergeRequest):
-    if not app_state.SCS_MODE:
-        app_state.check_write()
-    out_path = None if app_state.SCS_MODE else request.output_path
-    merged = None
-
-    if app_state.loader_engine is not None:
-        try:
-            abs_out = (str(app_state.MODELS_DIR / out_path)
-                       if out_path and not os.path.isabs(out_path) else out_path)
-            result = app_state.loader_engine.merge_models(
-                model_names=request.files, folders=request.folders, output_path=abs_out)
-            if result['success']:
-                # merge_models returns the model object, which is neither JSON nor YAML serializable,
-                # so the route hands on the dict form of it.
-                merged = result.get('merged') or _merged_model_to_raw(result['data'])
-        except Exception as e:
-            logger.warning(f"Loader merge failed, falling back to simple merge: {e}")
-
-    if merged is None:
-        merged = _simple_yaml_merge(request.files, out_path, app_state.MODELS_DIR)
-
-    if app_state.SCS_MODE:
-        yaml_text = yaml.dump(merged, allow_unicode=True, default_flow_style=False,
-                              sort_keys=False, indent=2)
-        return {'success': True, 'scs_mode': True, 'raw': merged, 'yaml_text': yaml_text,
-                'filename': (out_path or 'merged').split('/')[-1]}
-
-    return {'success': True, 'data': {
-        'variables': merged.get('variables', {}),
-        'equations': merged.get('equations', {}),
-        'output_path': request.output_path
-    }}
 
 
 # ── Split ──────────────────────────────────────────────────────────────────────

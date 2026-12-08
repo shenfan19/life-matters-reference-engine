@@ -6,6 +6,24 @@ The YAML model library is outside this file's coverage; it is maintained indepen
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-08
+
+### GUI
+
+- Models selected together run as one (ADR 0174). In the model library Ctrl or Cmd with a click adds a model to the selection or takes it out, Shift with a click adds a range, and a switch in the header shows a checkbox on every model. Two models or more open as a composition, a scenario file that imports them in order and is not written. A bar under the model toolbar shows the members, dragged into another order or taken out, the member the simulation settings, the plans and the optimization each come from, the variables updated by several files, and the variables declared with different types, which stop the run. The composition saves as a scenario file, or downloads on the online demo, and opens from a link `/composition/<tab>?m=...`.
+- One selection per project: a plugin that takes several models gets the models selected, and selects them when it asks. The settings edited by hand go with the selection to a new composition, after the entries that refer to a missing variable are listed and removed.
+- The merge button of the model editor is removed; import is how models are put together.
+- The plugin library takes the focus when it opens, so Escape closes it at once.
+
+### Backend
+
+- `POST /api/composition` builds and resolves a composition of library models with its sources and conflicts. `POST /api/simulation/start` and `POST /api/optimizer/run_yaml` take a model as data in `model`, loaded with its imports by `LoaderEngine.fetch_data`.
+- `POST /api/merge` is removed.
+
+### Plugin system
+
+- Compose shows how the models selected together are joined; its merge button and the endpoints `suggest_output` and `check_output` are removed.
+
 ## [2.0.2] - 2026-12-08
 
 ### GUI

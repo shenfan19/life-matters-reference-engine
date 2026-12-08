@@ -72,7 +72,7 @@ export function SimControlBar({
             type="primary" size="small"
             icon={!isOtherRunning && isRunning ? <PauseOutlined /> : <PlayCircleOutlined />}
             onClick={handleMainClick}
-            disabled={!selectedModel || isOtherRunning}
+            disabled={!selectedModel || isOtherRunning || !!selectedModel.composition?.blocked}
             style={{ whiteSpace: 'nowrap' }}
             data-testid="sim-run-button"
           >

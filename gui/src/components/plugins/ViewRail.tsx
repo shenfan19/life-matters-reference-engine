@@ -9,7 +9,7 @@
 // library is being edited the other pages are locked and the editor's button has a cross that closes it. In the compact
 // display style the buttons are icons only, with the label in the tip.
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Dropdown, Modal, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
 import {
@@ -93,9 +93,15 @@ const ViewRail: React.FC<Props> = ({
   const [dropBefore, setDropBefore] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
-  // the list of the plugin library takes the focus back after a page is added, because the button that added it is
-  // disabled then and would leave the focus outside the dialog, where Escape no longer closes it
+  // The list of the plugin library holds the focus: when the library opens, so that Escape closes it at once rather
+  // than after the dialog has finished appearing, and after a page is added, because the button that added it is
+  // disabled then and would leave the focus outside the dialog, where Escape no longer closes it.
   const libraryRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!libraryOpen) return;
+    const id = requestAnimationFrame(() => libraryRef.current?.focus());
+    return () => cancelAnimationFrame(id);
+  }, [libraryOpen]);
   const compact = useDensity() === 'compact';
 
   // every page there is, built-in views first

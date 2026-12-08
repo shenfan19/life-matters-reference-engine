@@ -251,6 +251,9 @@ export const readSP = (pid: string): any => {
   drop('openSections', isStringArray);
   drop('sectionWeights', isObj);
   drop('railPages', isStringArray);
+  drop('members', isStringArray);
+  drop('sources', v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every(x => typeof x === 'string'));
+  drop('pickMany', v => typeof v === 'boolean');
   // the order and the hidden buttons of the rail before a project listed its pages (ADR 0170) are no longer read
   delete sp.railOrder;
   delete sp.railHidden;

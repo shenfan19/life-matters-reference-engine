@@ -255,6 +255,34 @@ class LoaderEngine:
             logger.error(f"Error loading model {model_name}: {e}")
             return None
 
+    def merged_data(self, model_name: str, folder: Optional[str] = None) -> Dict[str, Any]:
+        """
+        The data of a model file merged over what it imports, as YAML has it: the blocks a model runs with when it is
+        opened on its own, before they are turned into the engine's units. Raises when the file is missing or broken.
+        """
+        file_path = self.find_model_file(model_name, folder)
+        if not file_path:
+            raise FileNotFoundError(f"Model {model_name} was not found in {self.models_directory}")
+        return ModelStructure(self.models_directory)._load_model_data(file_path, model_name)
+
+    def fetch_data(self, data: Dict[str, Any], model_name: str, validate: bool = True) -> Optional[ModelStructure]:
+        """
+        Loads a model given as data with its imports, such as a composition of models (ADR 0174). It is not cached,
+        because the same name may stand for other data next time.
+        :return: the loaded ModelStructure, or None on failure with the reason in last_error.
+        """
+        self.last_error = None
+        try:
+            model = ModelStructure(self.models_directory)
+            model.load_model_data(data, model_name)
+            if validate:
+                model.validate_model()
+            return model
+        except Exception as e:
+            self.last_error = str(e)
+            logger.error(f"Error loading model {model_name} from data: {e}")
+            return None
+
     def merge_models(self,
                     model_names: Optional[List[str]] = None,
                     folders: Optional[List[str]] = None,

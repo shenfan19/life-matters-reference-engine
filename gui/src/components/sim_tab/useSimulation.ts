@@ -11,6 +11,7 @@ import { message } from 'antd';
 import type { InputEvent, ModelFile, PlanResult, SimPlan, SimulationDataPoint, SimulationState, StepUnit } from '../../types';
 import { API_BASE, PLAN_COLORS, xToInputEvents } from './simUtils';
 import { solverField } from '../../core/solverChoice';
+import { runModel } from '../../core/composition';
 import yamlDump from 'js-yaml';
 
 const STEP_UNITS: Record<StepUnit, number> = { day: 86400, hour: 3600, minute: 60 };
@@ -128,12 +129,10 @@ export function useSimulation({
       isRunningRef.current = true;
       setRunningModelKey(selectedKey);
 
-      const modelName = selectedModel.key.split('/').pop()?.replace(/\.ya?ml$/i, '') || selectedModel.content!.metadata.name;
       const resp = await fetch(`${API_BASE}/simulation/start`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model_name: modelName,
-          folder: selectedModel.folder,
+          ...runModel(selectedModel),
           time_hours: dateToHours(simStartDate, simEndDate),
           step_size: stepValue * STEP_UNITS[stepUnit],
           input_params: inputParams,
@@ -259,7 +258,6 @@ export function useSimulation({
     setComparedPlans(initPlans);
     switchCenterTab('simulation');
 
-    const modelName = selectedModel.key.split('/').pop()?.replace(/\.ya?ml$/i, '') || selectedModel.content?.metadata?.name || '';
     const timeHours = dateToHours(simStartDate, simEndDate);
     const stepSizeSec = stepValue * STEP_UNITS[stepUnit];
     const localInputVars = selectedModel.content?.variables
@@ -280,7 +278,7 @@ export function useSimulation({
           }));
         const startResult = await fetch(`${API_BASE}/simulation/start`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model_name: modelName, folder: selectedModel.folder, time_hours: timeHours, step_size: stepSizeSec, input_params: inputParams, regimens, sim_runs: simRuns, ...(mcSeed != null ? { seed: mcSeed } : {}), ...solverField() }),
+          body: JSON.stringify({ ...runModel(selectedModel), time_hours: timeHours, step_size: stepSizeSec, input_params: inputParams, regimens, sim_runs: simRuns, ...(mcSeed != null ? { seed: mcSeed } : {}), ...solverField() }),
         }).then(r => r.json());
         if (!startResult.success) throw new Error(startResult.error);
         const batchResult = await fetch(`${API_BASE}/simulation/batch`, {
@@ -316,7 +314,6 @@ export function useSimulation({
     isRunningRef.current = true;
     setRunningModelKey(selectedKey);
 
-    const modelName = selectedModel.key.split('/').pop()?.replace(/\.ya?ml$/i, '') || selectedModel.content?.metadata?.name || '';
     const timeHours = dateToHours(simStartDate, simEndDate);
     const stepSizeSec = stepValue * STEP_UNITS[stepUnit];
     const localInputVarNames = new Set(inputVars.map((v: any) => v.name));
@@ -339,7 +336,7 @@ export function useSimulation({
         }));
       const r = await fetch(`${API_BASE}/simulation/start`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model_name: modelName, folder: selectedModel.folder, time_hours: timeHours, step_size: stepSizeSec, input_params: inputParams, regimens, sim_runs: simRuns, ...solverField() }),
+        body: JSON.stringify({ ...runModel(selectedModel), time_hours: timeHours, step_size: stepSizeSec, input_params: inputParams, regimens, sim_runs: simRuns, ...solverField() }),
       }).then(res => res.json());
       if (!r.success) throw new Error(r.error || 'Failed to start');
       return { sid: r.data.session_id, total: r.data.total_steps, planIdx: i, outputVars: r.data.output_variables };

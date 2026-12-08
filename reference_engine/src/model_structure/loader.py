@@ -71,123 +71,126 @@ class Loader:
             if not isinstance(data, dict):
                 logger.error(f"Invalid YAML format: {file_path}")
                 raise ValueError(f"Invalid YAML file: {file_path}")
-
-            # Handle imports
-            merged_data = {}
-            imports = data.get('imports', [])
-            if isinstance(imports, str):
-                imports = [imports]
-            elif imports is None:
-                imports = []
-            elif not isinstance(imports, list):
-                raise ValueError("imports must be a string or a list of strings")
-            current_dir = os.path.dirname(file_path)
-            source_label = self._source_label(file_path)
-            merged_sources: Dict[str, Any] = {
-                'variables': {},
-                'equations': {},
-                'simulation': {},
-                'optimization': {},
-                'imports': [],
-            }
-            # Determine the models root directory (used to resolve the new import-path format)
-            # If the file is outside the configured models_directory, infer the root from the file's own path, so a cross-repository import doesn't fail
-            configured_dir = self.models_directory if hasattr(self, 'models_directory') else None
-            models_root = None
-            if configured_dir:
-                configured_real = os.path.realpath(configured_dir)
-                file_real = os.path.realpath(file_path)
-                if file_real.startswith(configured_real + os.sep) or file_real == configured_real:
-                    models_root = configured_dir
-            if not models_root:
-                # Try to infer the models root directory from the file's own path
-                # Assumes the file is under models/, models/components/, or models/stories/
-                path_parts = os.path.normpath(file_path).split(os.sep)
-                if 'models' in path_parts:
-                    models_idx = path_parts.index('models')
-                    models_root = os.sep.join(path_parts[:models_idx + 1])
-
-            for imp_name in imports:
-                imp_path = None
-                imp_name = str(imp_name)
-                imp_name_normalized = imp_name.replace('\\', '/')
-
-                # Rooted model path: relative to the models/ directory.
-                # Accept both "papers/foo" and legacy "models/papers/foo".
-                if os.path.isabs(imp_name) or imp_name_normalized.startswith('/'):
-                    raise ValueError(
-                        f"Imported model {imp_name} uses an absolute filesystem path. "
-                        "Use a models-root-relative path (e.g. papers/paper2/foo) or a relative path (./foo, ../foo)."
-                    )
-
-                if imp_name_normalized.startswith('.'):
-                    imp_base_path = os.path.normpath(os.path.join(current_dir, imp_name_normalized.replace('/', os.sep)))
-                    imp_candidates = self._yaml_path_candidates(imp_base_path)
-                    imp_path = next((candidate for candidate in imp_candidates if os.path.exists(candidate)), imp_candidates[0])
-
-                elif models_root and '/' in imp_name_normalized:
-                    if imp_name_normalized.startswith('models/'):
-                        imp_name_normalized = imp_name_normalized[len('models/'):]
-                    imp_base_path = os.path.join(models_root, imp_name_normalized.replace('/', os.sep))
-                    imp_candidates = self._yaml_path_candidates(imp_base_path)
-                    imp_path = next((candidate for candidate in imp_candidates if os.path.exists(candidate)), imp_candidates[0])
-
-                else:
-                    raise ValueError(
-                        f"Imported model {imp_name} is not an explicit path. "
-                        "Write it as a models-root-relative path (e.g. papers/paper2/foo) or a relative path (./foo, ../foo)."
-                    )
-
-                if imp_path and models_root:
-                    root_real = os.path.realpath(models_root)
-                    imp_real = os.path.realpath(imp_path)
-                    if not imp_real.startswith(root_real + os.sep) and imp_real != root_real:
-                        raise ValueError(f"Imported model {imp_name} is outside the models directory. Resolved path: {imp_path}")
-
-                if not imp_path or not os.path.exists(imp_path):
-                    raise FileNotFoundError(
-                        f"Imported model {imp_name} was not found. Use a relative path or a models-root-relative path (e.g. papers/paper2/foo). "
-                        f"Path tried: {imp_path}"
-                    )
-
-                imp_data = self._load_model_data(imp_path, imp_name, _loading_chain)  # recursive load
-                imp_sources = imp_data.get('_sources', {})
-                if isinstance(imp_sources, dict):
-                    merged_sources = self._merge_sources(merged_sources, imp_sources)
-                imp_label = self._source_label(imp_path)
-                if imp_label not in merged_sources['imports']:
-                    merged_sources['imports'].append(imp_label)
-                merged_data = merge_dicts(merged_data, imp_data)
-
-            # The root model overrides the imported content
-            merged_data = merge_dicts(merged_data, data)
-            local_sim = data.get('simulation') or {}
-            if isinstance(local_sim, dict) and (
-                'output_variables' in local_sim or 'output_types' in local_sim
-            ):
-                if isinstance(merged_data.get('simulation'), dict):
-                    for output_key in ('output_variables', 'output_types'):
-                        if output_key not in local_sim:
-                            merged_data['simulation'].pop(output_key, None)
-            for var_name in (data.get('variables') or {}).keys():
-                merged_sources['variables'][var_name] = source_label
-            for eq_name in (data.get('equations') or {}).keys():
-                merged_sources['equations'][eq_name] = source_label
-            if isinstance(local_sim, dict):
-                for key in local_sim.keys():
-                    merged_sources['simulation'][key] = source_label
-            local_optimizer = data.get('optimization') or {}
-            if isinstance(local_optimizer, dict):
-                for key in local_optimizer.keys():
-                    merged_sources['optimization'][key] = source_label
-            merged_data['_sources'] = merged_sources
-
-            logger.debug(f"Loaded data from {file_path}")
-            return merged_data
-
+            return self._merge_model_data(data, file_path, _loading_chain)
         except Exception as e:
             logger.error(f"Failed to load model data from {file_path}: {e}")
             raise
+
+    def _merge_model_data(self, data: Dict[str, Any], file_path: str, _loading_chain: tuple) -> Dict[str, Any]:
+        """Resolves the imports of the data of one file, read from `file_path` or given in memory as if it were there,
+        and returns it merged over what it imports, with `_sources`."""
+        # Handle imports
+        merged_data = {}
+        imports = data.get('imports', [])
+        if isinstance(imports, str):
+            imports = [imports]
+        elif imports is None:
+            imports = []
+        elif not isinstance(imports, list):
+            raise ValueError("imports must be a string or a list of strings")
+        current_dir = os.path.dirname(file_path)
+        source_label = self._source_label(file_path)
+        merged_sources: Dict[str, Any] = {
+            'variables': {},
+            'equations': {},
+            'simulation': {},
+            'optimization': {},
+            'imports': [],
+        }
+        # Determine the models root directory (used to resolve the new import-path format)
+        # If the file is outside the configured models_directory, infer the root from the file's own path, so a cross-repository import doesn't fail
+        configured_dir = self.models_directory if hasattr(self, 'models_directory') else None
+        models_root = None
+        if configured_dir:
+            configured_real = os.path.realpath(configured_dir)
+            file_real = os.path.realpath(file_path)
+            if file_real.startswith(configured_real + os.sep) or file_real == configured_real:
+                models_root = configured_dir
+        if not models_root:
+            # Try to infer the models root directory from the file's own path
+            # Assumes the file is under models/, models/components/, or models/stories/
+            path_parts = os.path.normpath(file_path).split(os.sep)
+            if 'models' in path_parts:
+                models_idx = path_parts.index('models')
+                models_root = os.sep.join(path_parts[:models_idx + 1])
+
+        for imp_name in imports:
+            imp_path = None
+            imp_name = str(imp_name)
+            imp_name_normalized = imp_name.replace('\\', '/')
+
+            # Rooted model path: relative to the models/ directory.
+            # Accept both "papers/foo" and legacy "models/papers/foo".
+            if os.path.isabs(imp_name) or imp_name_normalized.startswith('/'):
+                raise ValueError(
+                    f"Imported model {imp_name} uses an absolute filesystem path. "
+                    "Use a models-root-relative path (e.g. papers/paper2/foo) or a relative path (./foo, ../foo)."
+                )
+
+            if imp_name_normalized.startswith('.'):
+                imp_base_path = os.path.normpath(os.path.join(current_dir, imp_name_normalized.replace('/', os.sep)))
+                imp_candidates = self._yaml_path_candidates(imp_base_path)
+                imp_path = next((candidate for candidate in imp_candidates if os.path.exists(candidate)), imp_candidates[0])
+
+            elif models_root and '/' in imp_name_normalized:
+                if imp_name_normalized.startswith('models/'):
+                    imp_name_normalized = imp_name_normalized[len('models/'):]
+                imp_base_path = os.path.join(models_root, imp_name_normalized.replace('/', os.sep))
+                imp_candidates = self._yaml_path_candidates(imp_base_path)
+                imp_path = next((candidate for candidate in imp_candidates if os.path.exists(candidate)), imp_candidates[0])
+
+            else:
+                raise ValueError(
+                    f"Imported model {imp_name} is not an explicit path. "
+                    "Write it as a models-root-relative path (e.g. papers/paper2/foo) or a relative path (./foo, ../foo)."
+                )
+
+            if imp_path and models_root:
+                root_real = os.path.realpath(models_root)
+                imp_real = os.path.realpath(imp_path)
+                if not imp_real.startswith(root_real + os.sep) and imp_real != root_real:
+                    raise ValueError(f"Imported model {imp_name} is outside the models directory. Resolved path: {imp_path}")
+
+            if not imp_path or not os.path.exists(imp_path):
+                raise FileNotFoundError(
+                    f"Imported model {imp_name} was not found. Use a relative path or a models-root-relative path (e.g. papers/paper2/foo). "
+                    f"Path tried: {imp_path}"
+                )
+
+            imp_data = self._load_model_data(imp_path, imp_name, _loading_chain)  # recursive load
+            imp_sources = imp_data.get('_sources', {})
+            if isinstance(imp_sources, dict):
+                merged_sources = self._merge_sources(merged_sources, imp_sources)
+            imp_label = self._source_label(imp_path)
+            if imp_label not in merged_sources['imports']:
+                merged_sources['imports'].append(imp_label)
+            merged_data = merge_dicts(merged_data, imp_data)
+
+        # The root model overrides the imported content
+        merged_data = merge_dicts(merged_data, data)
+        local_sim = data.get('simulation') or {}
+        if isinstance(local_sim, dict) and (
+            'output_variables' in local_sim or 'output_types' in local_sim
+        ):
+            if isinstance(merged_data.get('simulation'), dict):
+                for output_key in ('output_variables', 'output_types'):
+                    if output_key not in local_sim:
+                        merged_data['simulation'].pop(output_key, None)
+        for var_name in (data.get('variables') or {}).keys():
+            merged_sources['variables'][var_name] = source_label
+        for eq_name in (data.get('equations') or {}).keys():
+            merged_sources['equations'][eq_name] = source_label
+        if isinstance(local_sim, dict):
+            for key in local_sim.keys():
+                merged_sources['simulation'][key] = source_label
+        local_optimizer = data.get('optimization') or {}
+        if isinstance(local_optimizer, dict):
+            for key in local_optimizer.keys():
+                merged_sources['optimization'][key] = source_label
+        merged_data['_sources'] = merged_sources
+
+        logger.debug(f"Loaded data from {file_path}")
+        return merged_data
 
     def _apply_model_data(self, data: Dict[str, Any], module_name: str, clear_existing: bool = True):
         """
@@ -552,6 +555,22 @@ class Loader:
         self._apply_model_data(data, module_name, clear_existing=True)
 
         logger.info(f"Loaded model from {file_path}")
+
+    def load_model_data(self, data: Dict[str, Any], module_name: str):
+        """
+        Loads a model given as data, not read from a file (replace mode), such as a composition the GUI builds from the
+        models it selected (ADR 0174). The data is read as a file at the root of the models directory named after
+        `module_name` would be, so its imports are written as paths from the models root, as in any scenario file.
+        """
+        if not isinstance(data, dict):
+            raise ValueError("Model data must be a mapping")
+        self.current_filename = module_name
+        self.visited.clear()
+        file_path = os.path.join(self.models_directory, f"{module_name}.yaml")
+        self.visited.add(file_path)
+        merged = self._merge_model_data(data, file_path, (file_path,))
+        self._apply_model_data(merged, module_name, clear_existing=True)
+        logger.info(f"Loaded model {module_name} from data")
 
     def append_model(self, file_path: str, module_name: str, log_as_loaded: bool = False, validate: bool = True):
         """

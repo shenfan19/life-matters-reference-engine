@@ -15,6 +15,8 @@ class YamlOptRequest(BaseModel):
     model_name: str
     folder: Optional[str] = None
     optimizer_override: Optional[Dict[str, Any]] = None
+    # the model itself, such as a composition of models (ADR 0174), instead of the file model_name
+    model: Optional[Dict[str, Any]] = None
 
 
 class ExportModelRequest(BaseModel):
@@ -69,7 +71,7 @@ async def run_yaml_optimization(request: YamlOptRequest):
         log_cb = lambda msg: app_state.add_log(job, msg)
         fn = functools.partial(run_optimizer, app_state.engine,
                                request.model_name, request.folder, progress_cb,
-                               request.optimizer_override, log_cb=log_cb)
+                               request.optimizer_override, log_cb=log_cb, model_data=request.model)
         asyncio.create_task(app_state.run_optimizer_job(job_id, fn))
         return {'success': True, 'job_id': job_id}
     except HTTPException:

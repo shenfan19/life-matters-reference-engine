@@ -64,6 +64,8 @@ export interface ModelFile {
     rawContent?: any;
     provenance?: any;
     folder?: string;
+    // set when the model is a composition of models (ADR 0174)
+    composition?: import('./core/composition').CompositionInfo;
 }
 
 export type DurationUnit = 'year' | 'month' | 'day' | 'hour';

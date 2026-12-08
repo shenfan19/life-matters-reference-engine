@@ -67,21 +67,6 @@
   #legend i { display: inline-block; width: 11px; height: 11px; margin-right: 6px; vertical-align: -1px; }
   #legend i.c { border-radius: 50%; }
   #legend i.r { border-radius: 2px; width: 16px; }
-  #overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; z-index: 10; }
-  #dialog { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 16px 18px; width: min(520px, 92vw); box-sizing: border-box; }
-  #dialog h3 { margin: 0 0 10px; }
-  #dialog ul { margin: 6px 0 10px; padding-left: 18px; }
-  #dialog .row { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
-  #dialog .row span.folder { color: var(--mute); font-family: monospace; }
-  #dialog input[type=text] { flex: 1; font: 13px monospace; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; }
-  #dialog .warnbox { color: var(--conflict); margin: 8px 0; }
-  #dialog .status { margin: 8px 0; min-height: 18px; }
-  #dialog .status.err { color: var(--conflict); }
-  #dialog .status.okk { color: var(--coupling); }
-  #dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-  #dialog button { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 4px 14px; cursor: pointer; }
-  #dialog button.primary { background: var(--model); border-color: var(--model); color: #fff; }
-  #dialog button:disabled { opacity: .5; cursor: not-allowed; }
 </style>
 </head>
 <body>
@@ -92,7 +77,6 @@
   <button id="b-fit"></button>
   <button id="b-unpin"></button>
   <button id="b-svg"></button>
-  <button id="b-merge" class="primary"></button>
   <select id="sample" style="display:none"></select>
   <span id="stats"></span>
 </div>
@@ -111,19 +95,18 @@
   <div id="msg"></div>
   <div id="hint"></div>
 </div>
-<div id="overlay"><div id="dialog"></div></div>
 <script>
 (() => {
   const TEXT = {
     en: {
-      fit: 'Fit', unpin: 'Unpin all', svg: 'Export SVG', merge: 'Merge into new model', sample: 'Sample', sampleStats: x => `${x.n_models} models, ${x.n_coupling} couplings, ${x.n_conflict} conflicts`,
+      fit: 'Fit', unpin: 'Unpin all', svg: 'Export SVG', sample: 'Sample', sampleStats: x => `${x.n_models} models, ${x.n_coupling} couplings, ${x.n_conflict} conflicts`,
       model: 'model', common: 'shared, read only', coupling: 'writer plus readers', conflict: 'written by several models',
       writes: 'writes', reads: 'reads', declares: 'declares',
       hint: 'Tick two or more models in the tree on the left. Drag a node to move and pin it, double-click to unpin, wheel to zoom.',
       none: 'Tick two or more models in the tree on the left.', one: 'Tick at least one more model to compare.',
       loading: 'Analysing', fail: 'Could not analyse the models: ',
       stats: (m, s, c) => `${m} models, ${s} shared variables, ${c} written by several models`,
-      fConflict: 'Written by several models', fNotes: 'Differences, the model ticked later wins in a merge', fCouple: 'Coupling', fErr: 'Not loaded',
+      fConflict: 'Written by several models', fNotes: 'Differences; in the composition the later member wins', fCouple: 'Coupling', fErr: 'Not loaded',
       fConflictItem: (v, ms) => `${v} is written by ${ms}`,
       fCoupleItem: (n) => `${n} variables carry values from one model to another.`,
       fNone: 'No shared variables between these models.',
@@ -134,21 +117,16 @@
       includes: (a, b) => `${a} already imports ${b}`,
       detModel: 'Model', detVar: 'Shared variable', unit: 'Unit', ofVars: 'variables', ofEqs: 'equations', role: 'Role in each model',
       rWriter: 'writes it', rReader: 'reads it', rNone: 'declares it only', undecl: 'not declared there',
-      mTitle: n => `Merge ${n} models into a new model`, mFile: 'File name', mWarn: n => `Variables written by more than one model: ${n}. The merged model keeps every equation, so each of them is updated more than once per step.`,
-      mGo: 'Merge', mCancel: 'Cancel', mClose: 'Close', mWorking: 'Merging ...',
-      mBadName: 'Use letters, digits, underscore or hyphen, ending in .yaml', mExists: 'That file already exists. Choose another name.',
-      mDone: p => `Saved as ${p}. Reload the model tree to see it.`, mFail: 'Merge failed: ', mValid: 'Validation passed.', mInvalid: 'Validation reported problems: ',
-      mDownload: 'Merged model downloaded as ',
     },
     zh: {
-      fit: '适应窗口', unpin: '取消全部固定', svg: '导出 SVG', merge: '合并为新模型', sample: '示例', sampleStats: x => `${x.n_models} 个模型，${x.n_coupling} 处耦合，${x.n_conflict} 处冲突`,
+      fit: '适应窗口', unpin: '取消全部固定', svg: '导出 SVG', sample: '示例', sampleStats: x => `${x.n_models} 个模型，${x.n_coupling} 处耦合，${x.n_conflict} 处冲突`,
       model: '模型', common: '共用，只读取', coupling: '一个写入，其余读取', conflict: '被多个模型写入',
       writes: '写入', reads: '读取', declares: '声明',
       hint: '在左侧树里勾选两个或更多模型。拖动节点可移动并固定，双击取消固定，滚轮缩放。',
       none: '请在左侧树里勾选两个或更多模型。', one: '再勾选至少一个模型才能比较。',
       loading: '正在分析', fail: '无法分析这些模型：',
       stats: (m, s, c) => `${m} 个模型，${s} 个共用变量，${c} 个被多个模型写入`,
-      fConflict: '被多个模型写入', fNotes: '需要核对的差异，合并时后勾选的模型生效', fCouple: '耦合', fErr: '未能加载',
+      fConflict: '被多个模型写入', fNotes: '需要核对的差异，组合里排在后面的成员生效', fCouple: '耦合', fErr: '未能加载',
       fConflictItem: (v, ms) => `${v} 被 ${ms} 同时写入`,
       fCoupleItem: (n) => `${n} 个变量把一个模型的结果传给另一个模型。`,
       fNone: '这些模型之间没有共用变量。',
@@ -159,11 +137,6 @@
       includes: (a, b) => `${a} 已经导入了 ${b}`,
       detModel: '模型', detVar: '共用变量', unit: '单位', ofVars: '个变量', ofEqs: '个公式', role: '在各模型中的角色',
       rWriter: '写入它', rReader: '读取它', rNone: '只声明它', undecl: '该模型未声明',
-      mTitle: n => `把 ${n} 个模型合并为新模型`, mFile: '文件名', mWarn: n => `有 ${n} 个变量被多个模型写入。合并后保留全部公式，这些变量每一步会被更新多次。`,
-      mGo: '合并', mCancel: '取消', mClose: '关闭', mWorking: '正在合并 ...',
-      mBadName: '只能用字母、数字、下划线和连字符，并以 .yaml 结尾', mExists: '该文件已存在，请换一个名字。',
-      mDone: p => `已保存为 ${p}。刷新模型树即可看到。`, mFail: '合并失败：', mValid: '校验通过。', mInvalid: '校验报告了问题：',
-      mDownload: '合并后的模型已下载为 ',
     },
   };
   const q = new URLSearchParams(location.search);
@@ -185,7 +158,7 @@
   const shortName = p => String(p).replace(/\.ya?ml$/, '').split('/').pop();
 
   function setTexts() {
-    $('b-fit').textContent = T.fit; $('b-unpin').textContent = T.unpin; $('b-svg').textContent = T.svg; $('b-merge').textContent = T.merge;
+    $('b-fit').textContent = T.fit; $('b-unpin').textContent = T.unpin; $('b-svg').textContent = T.svg;
     $('hint').textContent = activeSample ? activeSample.note[T === TEXT.zh ? 'zh' : 'en'] : T.hint;
     $('legend').replaceChildren();
     [['r', 'model', T.model], ['c', 'common', T.common], ['c', 'coupling', T.coupling], ['c', 'conflict', T.conflict]].forEach(([shape, cls, label]) => {
@@ -502,58 +475,16 @@
     if (x) parent.postMessage({ type: 'lm-set-models', paths: x.paths }, '*');
   };
 
-  // ---------- merge ----------
   const post = async (url, body) => { const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); let d = {}; try { d = await r.json(); } catch (e) { /* not json */ } return { ok: r.ok, d }; };
-  async function openMerge() {
-    if (models.length < 2 || !data) return;
-    const names = data.models.map(m => m.name || shortName(m.path));
-    const sug = (await post('/api/plugins/model_compose/suggest_output', { inputs: { names } })).d;
-    const conflicts = data.shared.filter(s => s.status === 'conflict').length;
-    const dlg = $('dialog'); dlg.replaceChildren();
-    const h = document.createElement('h3'); h.textContent = T.mTitle(models.length); dlg.appendChild(h);
-    const ul = document.createElement('ul'); names.forEach(n => { const li = document.createElement('li'); li.textContent = n; ul.appendChild(li); }); dlg.appendChild(ul);
-    if (conflicts) { const w = document.createElement('div'); w.className = 'warnbox'; w.textContent = T.mWarn(conflicts); dlg.appendChild(w); }
-    const row = document.createElement('div'); row.className = 'row';
-    const lab = document.createElement('span'); lab.textContent = T.mFile; const folder = document.createElement('span'); folder.className = 'folder'; folder.textContent = (sug.folder || 'temp_merged_ai') + '/';
-    const input = document.createElement('input'); input.type = 'text'; input.value = sug.filename || 'merged_model.yaml';
-    row.append(lab, folder, input); dlg.appendChild(row);
-    const status = document.createElement('div'); status.className = 'status'; dlg.appendChild(status);
-    const bar = document.createElement('div'); bar.className = 'buttons';
-    const cancel = document.createElement('button'); cancel.textContent = T.mCancel; cancel.onclick = () => { $('overlay').style.display = 'none'; };
-    const go = document.createElement('button'); go.className = 'primary'; go.textContent = T.mGo; go.id = 'merge-go';
-    bar.append(cancel, go); dlg.appendChild(bar);
-    const setStatus = (s, cls) => { status.textContent = s; status.className = 'status ' + (cls || ''); };
-    go.onclick = async () => {
-      go.disabled = true; setStatus(T.mWorking);
-      const chk = (await post('/api/plugins/model_compose/check_output', { inputs: { filename: input.value } })).d;
-      if (!chk.success) { setStatus(chk.exists ? T.mExists : T.mBadName, 'err'); go.disabled = false; return; }
-      const res = await post('/api/merge', { files: models.map(m => m.key), output_path: chk.output_path });
-      if (!res.ok || !res.d.success) { setStatus(T.mFail + (res.d.detail || res.d.error || res.d.message || ''), 'err'); go.disabled = false; return; }
-      if (res.d.scs_mode) {
-        const blob = new Blob([res.d.yaml_text || ''], { type: 'text/yaml' }); const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob); a.download = input.value; document.body.appendChild(a); a.click(); a.remove();
-        setStatus(T.mDownload + input.value, 'okk'); cancel.textContent = T.mClose; return;
-      }
-      let msg = T.mDone(chk.output_path), cls = 'okk';
-      const val = (await post('/api/validate', { file_path: chk.output_path })).d;
-      if (val && val.valid === true) msg += ' ' + T.mValid;
-      else if (val && val.valid === false) { msg += ' ' + T.mInvalid + (val.errors || []).slice(0, 2).join(' '); cls = 'err'; }
-      setStatus(msg, cls); cancel.textContent = T.mClose;
-    };
-    $('overlay').style.display = 'flex';
-  }
-  $('b-merge').onclick = openMerge;
-  $('overlay').addEventListener('pointerdown', e => { if (e.target === $('overlay')) $('overlay').style.display = 'none'; });
 
   // ---------- loading ----------
-  function updateButtons() { $('b-merge').disabled = !(data && models.length >= 2); }
   function updateStats() {
     $('stats').textContent = data ? T.stats(data.models.length, data.shared.length, data.shared.filter(s => s.status === 'conflict').length) : '';
   }
   async function refresh(list) {
     const my = ++token; models = list;
     cancelAnimationFrame(rafId); rafId = 0; alpha = 0;
-    if (list.length === 0) { data = null; nodes = []; edges = []; gEdges.replaceChildren(); gNodes.replaceChildren(); select(null); renderFindings(); updateStats(); updateButtons(); message(T.none); return; }
+    if (list.length === 0) { data = null; nodes = []; edges = []; gEdges.replaceChildren(); gNodes.replaceChildren(); select(null); renderFindings(); updateStats(); message(T.none); return; }
     message(`${T.loading} ...`);
     let res;
     try { res = (await post('/api/plugins/model_compose/compose', { inputs: { paths: list.map(m => m.path) } })).d; }
@@ -562,7 +493,7 @@
     if (!res.success) { message(T.fail + (res.error || res.detail || 'unknown error')); return; }
     const keep = nodes.length > 0;
     data = res; selectedId = null; $('detail').style.display = 'none';
-    build(res, keep); draw(); renderFindings(); updateStats(); updateButtons();
+    build(res, keep); draw(); renderFindings(); updateStats();
     message(list.length === 1 ? T.one : '');
     if (!keep) { autoFit = true; fit(); }
     heat(keep ? 0.5 : 1);
@@ -577,7 +508,7 @@
     if (key !== lastKey) { lastKey = key; clearTimeout(debounce); debounce = setTimeout(() => refresh(list), 200); }
   });
   window.addEventListener('resize', () => { if (nodes.length) fit(); });
-  setTexts(); updateButtons(); message(T.none);
+  setTexts(); message(T.none);
   loadSamples();
   parent.postMessage({ type: 'lm-ready' }, '*');
 })();
