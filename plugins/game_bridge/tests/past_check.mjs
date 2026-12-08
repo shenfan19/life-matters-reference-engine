@@ -1,4 +1,4 @@
-// Compiles every equation of a Teleporter fragment with Teleporter's own expression compiler and
+// Compiles every equation of a fragment for The Past Is Yet to Come with the game's own expression compiler and
 // compares the result with the number the source expression gave. Reads one JSON document on stdin.
 import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';

@@ -97,9 +97,16 @@ function scanDirectory(dirPath: string, basePath = ''): any[] {
 // silences the unused-symbol check, it doesn't imply these are dead code to delete.
 void yaml; void modelsPlugin; void scanDirectory;
 
+// The version shown in the status bar and the About dialog is the one in package.json, read at build time,
+// so a release changes it in one place.
+const appVersion: string = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8')).version
+
 // The Vite config
 export default defineConfig({
   plugins: [react()],
+  define: {
+    __APP_VERSION__: JSON.stringify(appVersion),
+  },
   server: {
     port: 5173,
     proxy: {

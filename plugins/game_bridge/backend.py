@@ -6,7 +6,7 @@ Endpoints (POST /api/plugins/game_bridge/<name>):
   compose    resolve one system and return the flat model, the bridge description and a report
   describe   compose one system and return what a pack of it would offer: readouts, handles, members, warnings
   trial      run a system on the JavaScript core of runtime/sim for some days and return the readouts
-  export     compose, then export for a target: lm, lmcore, care or tp (the older exports, kept)
+  export     compose, then export for a target: lm, lmcore, care or past (the older exports, kept)
   pack       make the pack of a system or an opt file in the pack store
   packs      the packs in the store and the record of installs
   targets    the targets of the export page: packs folders of games, their slots and runtimes
@@ -25,7 +25,7 @@ From a terminal, without the engine (only PyYAML is needed; packs and checks nee
   python plugins/game_bridge/backend.py install <target id> --models ...
   python plugins/game_bridge/backend.py export lmcore library/systems/diabetes_care.system.yaml --models ... --out out
   python plugins/game_bridge/backend.py export care library/systems/diabetes_care.system.yaml --recipe ../care_export/recipes/diabetes.yaml --models ... --out out
-  python plugins/game_bridge/backend.py export tp   library/systems/diabetes_care.system.yaml --models ... --out out --instance traveler --step-days 0.25
+  python plugins/game_bridge/backend.py export past   library/systems/diabetes_care.system.yaml --models ... --out out --instance traveler --step-days 0.25
 """
 import argparse
 import datetime
@@ -369,8 +369,8 @@ class GameBridge:
                 out = tg.to_care(res['model'], res['bridge'], recipe)
                 return {'success': True, 'model_yaml': br.dump_yaml(out['model']), 'condition_yaml': br.dump_yaml(out['condition']) if out['condition'] else None,
                         'report': out['report']}
-            if target == 'tp':
-                frag = tg.to_tp(res['model'], res['bridge'], str(inputs.get('instance', 'traveler')), float(inputs.get('step_days', 0.25)))
+            if target == 'past':
+                frag = tg.to_past(res['model'], res['bridge'], str(inputs.get('instance', 'traveler')), float(inputs.get('step_days', 0.25)))
                 return {'success': True, 'fragment_yaml': br.dump_yaml({k: frag[k] for k in ('variables', 'equations')}), 'bridge': frag['bridge'],
                         'notes': frag['notes']}
             raise br.BridgeError([f'unknown target "{target}"'])
@@ -397,11 +397,11 @@ def main(argv=None):
         if name == 'install':
             p.add_argument('target', help='a target of output/packs/targets.yaml')
         if name == 'export':
-            p.add_argument('target', choices=['lm', 'lmcore', 'care', 'tp'])
+            p.add_argument('target', choices=['lm', 'lmcore', 'care', 'past'])
             p.add_argument('--recipe', help='care: a care_export recipe file')
-            p.add_argument('--instance', default='traveler', help='tp: name prefix of the variables')
-            p.add_argument('--step-days', type=float, default=0.25, help='tp: the step of the era file, in days')
-            p.add_argument('--era', help='tp: an era file to merge the fragment into, written as <out>/<name>')
+            p.add_argument('--instance', default='traveler', help='past: name prefix of the variables')
+            p.add_argument('--step-days', type=float, default=0.25, help='past: the step of the era file, in days')
+            p.add_argument('--era', help='past: an era file to merge the fragment into, written as <out>/<name>')
         if name in ('compose', 'export'):
             p.add_argument('system', help='a system file')
     args = ap.parse_args(argv)
@@ -444,15 +444,15 @@ def main(argv=None):
             for w in out['report']['warnings']:
                 print('  warning:', w)
         else:
-            frag = tg.to_tp(res['model'], res['bridge'], args.instance, args.step_days)
-            write(os.path.join(args.out, f'{res["bridge"]["system"]}.tp_fragment.yaml'), br.dump_yaml({k: frag[k] for k in ('variables', 'equations')}))
-            write(os.path.join(args.out, f'{res["bridge"]["system"]}.tp_bridge.json'), json.dumps(frag['bridge'], ensure_ascii=False, indent=2))
+            frag = tg.to_past(res['model'], res['bridge'], args.instance, args.step_days)
+            write(os.path.join(args.out, f'{res["bridge"]["system"]}.past_fragment.yaml'), br.dump_yaml({k: frag[k] for k in ('variables', 'equations')}))
+            write(os.path.join(args.out, f'{res["bridge"]["system"]}.past_bridge.json'), json.dumps(frag['bridge'], ensure_ascii=False, indent=2))
             if args.era:
                 era = tg.merge_into_era(br.load_yaml(args.era), frag)
                 write(os.path.join(args.out, os.path.basename(args.era)), br.dump_yaml(era))
             for n in frag['notes']:
                 print('  note:', n)
-            print('wrote Teleporter fragment', len(frag['variables']), 'variables', len(frag['equations']), 'equations')
+            print('wrote fragment for The Past Is Yet to Come', len(frag['variables']), 'variables', len(frag['equations']), 'equations')
         for w in res['report']['warnings']:
             print('  warning:', w)
         return 0

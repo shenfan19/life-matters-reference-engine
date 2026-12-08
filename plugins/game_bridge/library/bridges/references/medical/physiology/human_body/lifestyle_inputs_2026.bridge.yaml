@@ -1,12 +1,14 @@
 # The input layer of the human body. It maps the inputs a game can write to concepts; the units are those of the variable, per internal step of the
-# system, and the system of the traveler steps a day at a time. The other inputs of the layer (sleep, stress, sodium, exposure to wounds, vector and
-# water safety, the vitamins) have no concept in the vocabulary yet; they keep their reference values.
+# system, and the system of the traveler steps a day at a time. food_intake feeds energy_intake, the food energy of a day in kcal, which the gut
+# absorbs and the body composition component balances against expenditure. The other inputs of the layer (sodium, vector and water safety,
+# the vitamins and iodine, the macronutrient shares) have no concept in the vocabulary yet; they keep their reference values.
 bridge_version: 1
 model: references/medical/physiology/human_body/lifestyle_inputs_2026
 namespace: shared
 tags: [human_body, lifestyle_inputs]
 provides: {}
 requires:
+  food_intake: {var: energy_intake}
   fluid_intake: {var: water_l}
   activity_load: {var: aerobic_min}
   pathogen_exposure: {var: epidemic_pressure}

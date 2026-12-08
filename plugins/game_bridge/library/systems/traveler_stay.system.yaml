@@ -20,7 +20,7 @@ shared_models:
   - references/medical/physiology/human_body/hematology_iron_2026
   - references/medical/physiology/human_body/aging_health_summary_2026
   - references/medical/physiology/human_body/appetite_intake_regulation_2026
-supply_from_game: [fluid_intake, activity_load, pathogen_exposure, sleep_duration, psychological_demand, injury_exposure]
+supply_from_game: [food_intake, fluid_intake, activity_load, pathogen_exposure, sleep_duration, psychological_demand, injury_exposure]
 step_size: {value: 1, unit: day}
 policy:
   min_ratings: {}

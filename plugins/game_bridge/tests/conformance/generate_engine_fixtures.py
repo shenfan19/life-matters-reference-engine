@@ -116,7 +116,7 @@ HUMAN_BODY = 'references/medical/physiology/human_body'
 
 
 def scenario_traveler(workdir):
-    """The seventeen components of the traveler_stay system in the shared namespace, a day per call, with a daily drink, an activity and a pathogen exposure.
+    """The seventeen components of the traveler_stay system in the shared namespace, a day per call, with daily food, a daily drink, an activity and a pathogen exposure.
 
     Two things are recorded. First, as a check made while the fixture is generated, the composed flat model is run in the engine next to a scenario that
     imports the same seventeen files the way the models repository does; the two must agree, which shows that the shared namespace is what an import is.
@@ -139,14 +139,17 @@ def scenario_traveler(workdir):
     scenario['variables'][bridge['context']['pathogen_exposure'][0]] = {'value': exposure}
     be.write(os.path.join(mdir, 'composed', 'traveler_oracle.yaml'), br.dump_yaml(scenario))
     days = 40
-    water_var, act_var = bridge['handles']['fluid_intake'][0], bridge['handles']['activity_load'][0]
+    food_var, water_var, act_var = bridge['handles']['food_intake'][0], bridge['handles']['fluid_intake'][0], bridge['handles']['activity_load'][0]
+    meals = [2545.0, 1800.0, 900.0, 600.0, 1400.0, 3000.0, 2200.0]
     drinks = [2.4, 1.2, 0.6, 0.6, 1.0, 2.4, 3.0, 0.4]
     walks = [20.0, 60.0, 120.0, 90.0, 10.0, 30.0]
     calls, regimens = [], []
     for d in range(days):
-        w, a = drinks[d % len(drinks)], walks[(3 * d) % len(walks)]
-        calls.append({'minutes': 1440, 'handles': [{'concept': 'fluid_intake', 'mode': 'total', 'value': w, 'source': 'event'},
+        e, w, a = meals[d % len(meals)], drinks[d % len(drinks)], walks[(3 * d) % len(walks)]
+        calls.append({'minutes': 1440, 'handles': [{'concept': 'food_intake', 'mode': 'total', 'value': e, 'source': 'event'},
+                                                    {'concept': 'fluid_intake', 'mode': 'total', 'value': w, 'source': 'event'},
                                                     {'concept': 'activity_load', 'mode': 'level', 'value': a, 'source': 'dispatch'}]})
+        regimens.append({'variable': food_var, 'time_start': '00:00', 'time_end': '24:00', 'value': e, 'date_range': [iso_day(d * 1440)] * 2})
         regimens.append({'variable': water_var, 'time_start': '00:00', 'time_end': '24:00', 'value': w, 'date_range': [iso_day(d * 1440)] * 2})
         regimens.append({'variable': act_var, 'time_start': '00:00', 'time_end': '24:00', 'value': a, 'delivery': 'level', 'date_range': [iso_day(d * 1440)] * 2})
     rows, step_min = engine_rows(mdir, 'composed/traveler_stay', regimens, days)
@@ -165,7 +168,7 @@ def scenario_traveler(workdir):
         row = rows[i]
         variables = {k: v for k, v in row.items() if k not in ('step', 'time')}
         expected.append({'after_call': i, 'variables': variables, 'readouts': br.read_concepts(bridge, variables)})
-    return {'name': 'traveler_stay_days', 'description': f'The traveler_stay system, {days} days of one call each: a daily drink as a total, an activity as a level and a pathogen exposure of {exposure}.',
+    return {'name': 'traveler_stay_days', 'description': f'The traveler_stay system, {days} days of one call each: daily food and a daily drink as totals, an activity as a level and a pathogen exposure of {exposure}.',
             'init': {'subjects': [{'id': 's', 'preset': None, 'context': {'pathogen_exposure': exposure}}]}, 'calls': calls, 'expected': expected,
             '_model': flat, '_bridge': bridge, '_report': res['report']}
 

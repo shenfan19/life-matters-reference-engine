@@ -6,6 +6,16 @@ The YAML model library is outside this file's coverage; it is maintained indepen
 
 ## [Unreleased]
 
+### GUI
+
+- The version in the status bar and the About dialog is read from `gui/package.json` at build time, so a release sets it in one place. The 1.3.0 build had shown v1.2.0.
+- The About dialog no longer has a section on downstream applications.
+
+### Plugin system
+
+- The game bridge export target `tp` is renamed `past`, after the game The Past Is Yet to Come: `export past`, `to_past`, the output files `<system>.past_fragment.yaml` and `<system>.past_bridge.json`, the test variable `PAST_PATH` and its default folder `game-past-yet-come`. The old name is not kept.
+- The `traveler_stay` system of the game bridge takes `food_intake` from the game. The bridge file of `lifestyle_inputs` maps it to `energy_intake`, food energy in kcal per day, so a shortage of food reaches the gut and the energy balance of the body. The conformance fixture `traveler_stay_days` writes daily food as a total.
+
 ## [1.4.0] - 2026-12-05
 
 ### GUI

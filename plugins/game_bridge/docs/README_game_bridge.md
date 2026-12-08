@@ -1,6 +1,6 @@
 # Game Bridge plugin
 
-Game Bridge lets a game use LM models without knowing them. A model keeps its equations. Next to it sits a small bridge file that says which game-neutral concept each variable answers to, for example that `blood_glucose` is the concept `glycemic_level`. A game asks for concepts in a system file. The plugin picks the models that give those concepts, joins them into one flat LM model, and exports it for the game: as it is for any LM engine, as a Care for You condition model, or as a fragment of a Teleporter era file. When a new model is added to the library with its bridge file, every game that asks for the concept gets it, and the game code does not change.
+Game Bridge lets a game use LM models without knowing them. A model keeps its equations. Next to it sits a small bridge file that says which game-neutral concept each variable answers to, for example that `blood_glucose` is the concept `glycemic_level`. A game asks for concepts in a system file. The plugin picks the models that give those concepts, joins them into one flat LM model, and exports it for the game: as it is for any LM engine, as a Care for You condition model, or as a fragment of an era file of The Past Is Yet to Come. When a new model is added to the library with its bridge file, every game that asks for the concept gets it, and the game code does not change.
 
 What leaves the engine is a pack: a folder with the flat model, its concept description, the checks it passed and a digest, made from one system and read by a game without the library. The export page of the plugin makes packs, installs them into the packs folder of a game and copies the runtime beside them, see section 12.
 
@@ -25,7 +25,7 @@ The output does not depend on how a game runs it. A game that rewrites the equat
 
 - Models and bridge files belong to the library. They know nothing about games.
 - The system file and the composition belong to this plugin. They run once, when a game is built or a save is set up, and write plain files.
-- The adapter belongs to each game. It maps concepts to the game's own states, actions and texts. For Care that is a care_export recipe, for Teleporter it is the era file that receives the fragment.
+- The adapter belongs to each game. It maps concepts to the game's own states, actions and texts. For Care that is a care_export recipe, for The Past Is Yet to Come it is the era file that receives the fragment.
 
 A dependency goes only upward. A model never mentions a concept it does not provide or need, a bridge file never mentions a game.
 
@@ -165,14 +165,14 @@ Load the flat model, run its equations as LM format section 3.3 says (descending
 - `@prefix.name` names a variable of the member that has that prefix, for what is not a concept.
 - Rates the members give to `frailty` and `mood_valence` become the model's `effects`, unless the recipe sets them. The mood effect is the negative of the rate, because a larger `mood_valence` is a worse mood.
 
-### 8.4 Teleporter
+### 8.4 The Past Is Yet to Come
 
-`export tp` makes a fragment for an era file:
+`export past` makes a fragment for an era file:
 
 - Names become `<instance>.<name>`, and every variable carries `source: lm_model`.
-- Teleporter counts its step in days. The `step` of an equation written for hours is rewritten to `step * 24`, so the coefficients stay as they are.
-- Teleporter has no auxiliary variables, so they are inlined. It does not have `pow`, `tanh`, `ceil`, `clip` and the like, so they are rewritten into the functions it has, and `True` and `False` become 1 and 0.
-- A parameter that is a distribution cannot run in Teleporter and is an error.
+- The Past Is Yet to Come counts its step in days. The `step` of an equation written for hours is rewritten to `step * 24`, so the coefficients stay as they are.
+- The Past Is Yet to Come has no auxiliary variables, so they are inlined. It does not have `pow`, `tanh`, `ceil`, `clip` and the like, so they are rewritten into the functions it has, and `True` and `False` become 1 and 0.
+- A parameter that is a distribution cannot run in The Past Is Yet to Come and is an error.
 - `merge_into_era` adds the fragment to an era file. It refuses a name that exists, and a step that differs from the era's.
 - Actions, agents, events and scoring of the era remain the game's own. They write the handles and read the concepts.
 
@@ -182,7 +182,7 @@ Load the flat model, run its equations as LM format section 3.3 says (descending
 |--------|---------------------|------------|
 | lm | The LM expression language | The engine runs the file |
 | care | `min max abs exp log sqrt pow floor tanh sin cos`, the names Care provides | care_export's translator |
-| tp | `min max abs exp log sqrt sin cos floor round clamp`, `day`, `step`, `arrived` | Teleporter's own expr.js, see section 10 |
+| past | `min max abs exp log sqrt sin cos floor round clamp`, `day`, `step`, `arrived` | the game's own expr.js, see section 10 |
 
 A name or function a target does not have is reported, and nothing is written.
 
@@ -211,7 +211,7 @@ From a terminal, without the engine. Only PyYAML is needed; the tools of the run
 python plugins/game_bridge/backend.py check   --models ../life-matters-models/models
 python plugins/game_bridge/backend.py compose library/systems/diabetes_care.system.yaml --models ../life-matters-models/models --out out
 python plugins/game_bridge/backend.py export care library/systems/diabetes_care.system.yaml --models ... --recipe plugins/care_export/recipes/diabetes.yaml --out out
-python plugins/game_bridge/backend.py export tp   library/systems/diabetes_care.system.yaml --models ... --instance traveler --step-days 0.25 --era some_era.lm.yaml --out out
+python plugins/game_bridge/backend.py export past   library/systems/diabetes_care.system.yaml --models ... --instance traveler --step-days 0.25 --era some_era.lm.yaml --out out
 python plugins/game_bridge/backend.py pack    library/systems/diabetes_care.system.yaml --models ...     a sim pack in the pack store
 python plugins/game_bridge/backend.py pack    library/opt/glycemic_activity.opt.yaml --models ...       an opt pack in the pack store
 python plugins/game_bridge/backend.py install care_for_you --models ...                                  the packs of every slot of a target, the runtimes and the post step
@@ -227,7 +227,7 @@ As a plugin of the Reference Engine it answers `concepts`, `systems`, `compose`,
 
 - Small models written in the test: the vocabulary, every bridge check, every way a choice can fail (no provider, a tie, a pin that does not provide, a cycle, a policy that removes all candidates), a chain of three members and the order of its equations, names, wires, the exports, and the recipe placeholders.
 - Parity with the LM Reference Engine, on the real diabetes model with a small diet in front of it. The composed model and the diabetes model fed the carbohydrate by hand agree to the last digit after 72 hours, so the wired input as a state works in the engine. The Care model made from the composed system, run by the care_export evaluator, agrees with the engine to 1e-8. A single-member system gives the same Care model as care_export alone.
-- Teleporter: every equation of the fragment is compiled with Teleporter's own `js/expr.js` through node and evaluated at five states, and the result equals the source expression. This is done for the diabetes fragment (35 cases) and for the whole `traveler_stay` fragment (855 cases, difference below 2e-16). It needs node and the game-teleporter folder next to this repository, or `TP_PATH`.
+- The Past Is Yet to Come: every equation of the fragment is compiled with the game's own `js/expr.js` through node and evaluated at five states, and the result equals the source expression. This is done for the diabetes fragment (35 cases) and for the whole `traveler_stay` fragment (855 cases, difference below 2e-16). It needs node and the game-past-yet-come folder next to this repository, or `PAST_PATH`.
 - The shared namespace: `traveler_stay` composed from the seventeen components, and a scenario that imports the same seventeen files, run in the engine for 30 days, give the same 203 variables to the last digit.
 
 The parity groups need the models repository (`LM_MODELS_PATH` or a sibling folder) and are skipped without it.
@@ -241,11 +241,11 @@ The parity groups need the models repository (`LM_MODELS_PATH` or a sibling fold
 - Priorities of a member's equations must stay within plus or minus 100.
 - The library has bridge files for diabetes_2026, the human body components that answer the readouts of a stay in a hard place (nervous_sleep_stress, renal_fluid, respiratory, body_composition_energy, musculoskeletal, infectious_nutritional_disease), their input layer lifestyle_inputs, and collective_panic. A model without a bridge file is invisible to a system, unless a system lists it in `shared_models`.
 - `loneliness` has no provider in the library. `traveler_stay` leaves it out of its goals; a game computes it from `social_contact` until a component exists.
-- The input layer of the human body has twenty-five inputs. Six are mapped to concepts: fluid_intake, activity_load, pathogen_exposure, sleep_duration, psychological_demand and injury_exposure. Sodium, vector exposure, water safety and the vitamins and iodine have no concept, so a game cannot write them and they stay at their reference values. The vocabulary has 25 concepts, the limit above which it is reviewed.
-- The units of a handle are those of the variable that answers to it, per internal step of the system: `fluid_intake` is litres per day, `activity_load` minutes per day, `sleep_duration` hours per night and `psychological_demand` and `injury_exposure` scores from 0 to 1 in `traveler_stay`, grams per step for `carb_intake` in the diabetes systems.
+- The input layer of the human body has twenty-five inputs. Seven are mapped to concepts: food_intake, fluid_intake, activity_load, pathogen_exposure, sleep_duration, psychological_demand and injury_exposure. Sodium, vector exposure, water safety, the macronutrient shares and the vitamins and iodine have no concept, so a game cannot write them and they stay at their reference values. The vocabulary has 25 concepts, the limit above which it is reviewed.
+- The units of a handle are those of the variable that answers to it, per internal step of the system: `food_intake` is kcal of food energy per day and `fluid_intake` litres per day, `activity_load` minutes per day, `sleep_duration` hours per night and `psychological_demand` and `injury_exposure` scores from 0 to 1 in `traveler_stay`, grams per step for `carb_intake` in the diabetes systems.
 - The unit of a `rate` is not defined by the bridge. The adapter that uses it fixes it. Care uses it as care_export's `effects`.
 - A cycle between members is refused, although a real feedback loop could be modelled with one step of lag. That is not built.
-- Teleporter has neither the LM time symbols (`t`, `HOUR` and so on) nor per-equation step units, so an expression that reads them is reported.
+- The Past Is Yet to Come has neither the LM time symbols (`t`, `HOUR` and so on) nor per-equation step units, so an expression that reads them is reported.
 - Composition keeps the sources' flaws. Ratings and the review status of the least reliable member are carried, so a composed system never looks better than its parts.
 
 ## 12. Packs and the export page

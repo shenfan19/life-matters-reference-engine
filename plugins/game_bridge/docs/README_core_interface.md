@@ -146,7 +146,7 @@ For the same init and the same sequence of calls, two cores must give readouts t
 | Test | What it shows |
 |------|---------------|
 | `run.mjs` with the engine fixtures | The LM core equals the LM Reference Engine on the composed diabetes and meals system, with the preset and with writes of totals and levels. The difference is zero in the recorded numbers |
-| `run.mjs` with the `traveler_stay` fixture | The LM core equals the engine on 203 variables and 56 equations of seventeen human body components in the shared namespace, over 40 days of daily writes. The difference is below 4e-15 |
+| `run.mjs` with the `traveler_stay` fixture | The LM core equals the engine on 203 variables and 56 equations of seventeen human body components in the shared namespace, over 40 days of daily writes of food, water and activity. The difference is below 4e-15 |
 | `run.mjs` with the Care fixtures | The LM core equals the browser integrator of Care for You on its four disease models, for two days of a fixed routine, with the daily schedule as preset and the actions as writes |
 | `run_lookup.mjs` | The lookup core stays within its declared tolerance of the LM core on a small system, and keeps the carry, snapshot and drop rules |
 | `run_interface.mjs` | Determinism, restore, preset and write, carry of short calls, refusals |
