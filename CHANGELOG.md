@@ -6,10 +6,6 @@ The YAML model library is outside this file's coverage; it is maintained indepen
 
 ## [Unreleased]
 
-### Backend
-
-- The validator rejects an equation that writes an `input` or a `parameter` (ADR 0176): an equation writes only states, regimens set inputs, and `value` sets parameters once at load. The error names the equation, the variable and its type.
-
 ## [2.1.0] - 2026-12-09
 
 Version 2 reworks the interface of the engine. The work is organised in projects, several open at once as tabs in split panes, each with its own model, settings, results and pages. Several models are selected together and run and optimized as one composition, a scenario file that imports them and is not written, with the simulation settings, the plans and the optimization taken from the member the user chooses. The versions 2.0.1 to 2.0.3 were not released on their own; their changes are part of this release.
@@ -53,6 +49,7 @@ Version 2 reworks the interface of the engine. The work is organised in projects
 
 - `POST /api/composition` builds and resolves a composition of library models with its sources and conflicts. `POST /api/simulation/start` and `POST /api/optimizer/run_yaml` take a model as data in `model`, loaded with its imports by `LoaderEngine.fetch_data`.
 - `POST /api/merge` is removed.
+- The validator rejects an equation that writes an `input` or a `parameter` (ADR 0176): an equation writes only states, regimens set inputs, and `value` sets parameters once at load. The error names the equation, the variable and its type.
 - `GET /api/config` gives `browser_jobs`, the runs one browser window may have going at once on the online demo and how many of them may be optimizations, from `LM_MAX_JOBS_PER_BROWSER`, default 2, and `LM_MAX_OPTS_PER_BROWSER`, default 1 (ADR 0177). The global caps `LM_MAX_CONCURRENT_SIMS` and `LM_MAX_CONCURRENT_OPTS` are unchanged.
 
 ### Plugin system
