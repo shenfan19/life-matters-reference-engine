@@ -16,6 +16,7 @@ import logging
 from typing import Dict, List, Sequence, Tuple
 
 from .model_structure.base import TIME_UNIT_SECONDS
+from .model_structure.place_time import uses_time_place
 from .schedule_runner import InputSignal
 from .solver import CAP_EVALUATE, CAP_EVENTS, CAP_SNAPSHOT, CAP_STOCHASTIC, ReferenceSolver, Solver, register_solver
 
@@ -32,6 +33,12 @@ _TIME_SYMS = ('t', 'time')
 def _can_run_fast(model) -> bool:
     if any(model.hooks.get(k) for k in ('pre_step', 'post_step')):
         return False
+    # LM format 1.1: arrays, year, lonlat and table equations run on the reference solver
+    if any(isinstance(v.value, (list, tuple)) for v in model.variables.values()):
+        return False
+    for eq in model.equations.values():
+        if uses_time_place(eq.condition) or any(uses_time_place(x) for x in eq.dynamics.values()):
+            return False
     if not hasattr(model, '_sorted_equations'):
         model._build_equation_cache()
     for cache in model._equation_cache.values():

@@ -355,6 +355,8 @@ def advance_steps(model, schedules: list, step_size: float, n_steps: int,
     rows = []
     step = start_step
     time = start_time
+    if sim_start_date:
+        model._run_start_date = sim_start_date   # the calendar of `year` (LM format 1.1)
     signal = InputSignal(schedules, sim_start_date) if schedules else None
     for _ in range(n_steps):
         prev_time = time

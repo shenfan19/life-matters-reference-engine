@@ -58,6 +58,8 @@ class Equation:
     step_unit: Optional[str] = None
     # The runtime-converted step size (in seconds), computed by the loader from step_unit.
     step_size_sec: Optional[float] = None
+    # A table equation as written (LM format 1.1, §3.4); the loader expands it into dynamics.
+    rows: Optional[Dict[str, Any]] = None
 
     def __post_init__(self):
         if self.dynamics is None:

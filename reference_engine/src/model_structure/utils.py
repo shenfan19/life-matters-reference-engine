@@ -31,8 +31,11 @@ def extract_vars_from_expr(expr: str) -> Set[str]:
     builtin_symbols = {
         # Time/step-size symbols injected by the engine
         'step', 'step_size', 'dt', 't', 'time',
+        # LM format 1.1 (ADR 0178)
+        'year', 'lonlat', 'in_box', 'near', 'rows_lookup',
         # Math functions
         'sin', 'cos', 'tan', 'exp', 'log', 'sqrt', 'abs', 'max', 'min', 'round', 'floor', 'ceil',
+        'log10', 'asin', 'acos', 'atan', 'atan2', 'pow', 'pi', 'e', 'math',
         # Python keywords
         'True', 'False', 'None', 'and', 'or', 'not', 'if', 'else',
     }

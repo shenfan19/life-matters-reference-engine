@@ -24,6 +24,7 @@ def model_to_dict(model) -> dict:
             "description": f.description, "condition": f.condition,
             "priority": f.priority, "dynamics": f.dynamics,
             "reference": f.reference, "locator": f.locator,
+            **({"rows": f.rows} if getattr(f, 'rows', None) is not None else {}),
         }
         for f_name, f in model.equations.items()
     }

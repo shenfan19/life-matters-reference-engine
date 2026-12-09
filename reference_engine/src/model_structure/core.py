@@ -57,6 +57,11 @@ class ModelStructure(Loader, Validator, Simulation):
         self.asteval.symtable['WEEK'] = 604800.0
         self.asteval.symtable['MONTH'] = 2592000.0
         self.asteval.symtable['YEAR'] = 31536000.0
+        # LM format 1.1: the functions of time and place and of table equations (ADR 0178)
+        from .place_time import in_box, near, rows_lookup
+        self.asteval.symtable['in_box'] = in_box
+        self.asteval.symtable['near'] = near
+        self.asteval.symtable['rows_lookup'] = rows_lookup
         # Inject model variables into the symbol table
         for var_name, var in self.variables.items():
             self.asteval.symtable[var_name] = var.value

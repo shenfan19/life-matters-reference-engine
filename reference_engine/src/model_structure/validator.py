@@ -103,7 +103,13 @@ class Validator:
                 if not isinstance(var.description, str):
                     errors.append(f"Variable {var_name} description must be a string, got {type(var.description).__name__}")
                     is_valid = False
-                if not isinstance(var.value, (int, float)):
+                is_array = isinstance(var.value, (list, tuple))
+                if is_array:
+                    # LM format 1.1, §2.5: a short list of numbers, such as a place [longitude, latitude]
+                    if not all(isinstance(x, (int, float)) for x in var.value):
+                        errors.append(f"Variable {var_name} array value must hold numbers only, got {var.value}")
+                        is_valid = False
+                elif not isinstance(var.value, (int, float)):
                     errors.append(f"Variable {var_name} value must be a number, got {type(var.value).__name__}")
                     is_valid = False
                 if not isinstance(var.type, VariableType):
@@ -122,7 +128,7 @@ class Validator:
                     elif var.bounds[0] > var.bounds[1]:
                         errors.append(f"Variable {var_name} bounds invalid: lower bound {var.bounds[0]} > upper bound {var.bounds[1]}")
                         is_valid = False
-                    elif not (var.bounds[0] <= var.value <= var.bounds[1]):
+                    elif not is_array and not (var.bounds[0] <= var.value <= var.bounds[1]):
                         errors.append(f"Variable {var_name} value {var.value} out of bounds {var.bounds}")
                         is_valid = False
                 if not var_name.replace('.', '_').isidentifier():
@@ -259,7 +265,11 @@ class Validator:
                         'max', 'min', 'sum', 'pow', 'round', 'floor', 'ceil',
                         'True', 'False', 'None', 'and', 'or', 'not', 'if', 'else',
                         'MINUTE', 'HOUR', 'DAY', 'WEEK', 'MONTH', 'YEAR',
-                        'step', 'step_size', 'dt', 't', 'time', 'pi', 'e'}
+                        'step', 'step_size', 'dt', 't', 'time', 'pi', 'e',
+                        # LM format 1.1 (ADR 0178)
+                        'year', 'lonlat', 'in_box', 'near', 'rows_lookup',
+                        # the rest of the functions the equations are compiled with (simulation._EQUATION_GLOBALS)
+                        'log10', 'asin', 'acos', 'atan', 'atan2', 'math'}
 
                 return vars_found - exclude
 

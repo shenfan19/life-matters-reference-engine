@@ -6,6 +6,10 @@ The YAML model library is outside this file's coverage; it is maintained indepen
 
 ## [Unreleased]
 
+### Backend
+
+- LM format 1.1 (ADR 0178): equations read `year`, the calendar year of the step, and `lonlat`, the place of the run from a `lonlat` variable or `simulation.lonlat`; `in_box` and `near` judge the place; variables may hold arrays of numbers; an equation may take its values from a table, `rows` with `key`, `fill` and `data`, inline or from a CSV file under `models_csv/`; an import that starts with `/` names a file from the root of the model library, also from a file outside it. A model that uses these runs on the reference solver.
+
 ## [2.1.0] - 2026-12-09
 
 Version 2 reworks the interface of the engine. The work is organised in projects, several open at once as tabs in split panes, each with its own model, settings, results and pages. Several models are selected together and run and optimized as one composition, a scenario file that imports them and is not written, with the simulation settings, the plans and the optimization taken from the member the user chooses. The versions 2.0.1 to 2.0.3 were not released on their own; their changes are part of this release.

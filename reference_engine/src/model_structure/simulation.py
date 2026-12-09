@@ -7,6 +7,7 @@
 from typing import Dict, List, Any
 from .base import VariableType, Variable, TIME_UNIT_SECONDS
 from .utils import extract_vars_from_expr
+from .place_time import in_box, near, rows_lookup, calendar_year
 import logging
 import math as _math
 import ast as _ast
@@ -24,12 +25,15 @@ _EQUATION_GLOBALS: Dict[str, Any] = {
     'abs': abs, 'max': max, 'min': min, 'round': round,
     'True': True, 'False': False, 'None': None,
     'pi': _math.pi, 'e': _math.e,
+    # LM format 1.1: judging the place, and table equations (ADR 0178)
+    'in_box': in_box, 'near': near, 'rows_lookup': rows_lookup,
 }
 
 # The time/step-size symbols injected by the engine every step (not model variables, but equations can reference them)
 _STEP_SYMS = frozenset({
     'step', 'step_size', 'dt', 't', 'time',
     'MINUTE', 'HOUR', 'DAY', 'WEEK', 'MONTH', 'YEAR',
+    'year', 'lonlat',
 })
 
 
@@ -47,7 +51,7 @@ def _compile_expr_to_fn(expr_str: str, model_var_names: frozenset):
 
     # Split into model-variable parameters + step-size-symbol parameters (math functions are in globals, not parameters)
     var_params = sorted(all_names & model_var_names)
-    step_params = sorted(all_names & _STEP_SYMS)
+    step_params = sorted((all_names & _STEP_SYMS) - model_var_names)
     params = var_params + step_params
 
     param_str = ', '.join(params) if params else ''
@@ -125,6 +129,12 @@ class Simulation:
         # In an equation, t/time = the current time (in the declared unit); fixes the previously-undefined time bug
         self.asteval.symtable['t'] = self.time / unit_sec
         self.asteval.symtable['time'] = self.time / unit_sec
+        # LM format 1.1: the calendar year of this step and the place of the run (ADR 0178)
+        year_now = calendar_year(getattr(self, '_run_start_date', None) or self.simulator.get('start_date'), self.time)
+        place = self.variables['lonlat'].value if 'lonlat' in self.variables else self.simulator.get('lonlat')
+        self.asteval.symtable['year'] = year_now
+        if 'lonlat' not in self.variables:
+            self.asteval.symtable['lonlat'] = place
 
         # Update variables into the asteval symbol table
         for var_name, var in self.variables.items():
@@ -140,6 +150,7 @@ class Simulation:
             't': self.time / unit_sec, 'time': self.time / unit_sec,
             'MINUTE': 60.0, 'HOUR': 3600.0, 'DAY': 86400.0,
             'WEEK': 604800.0, 'MONTH': 2592000.0, 'YEAR': 31536000.0,
+            'year': year_now, 'lonlat': place,
         }
 
         def _get_arg(name: str) -> float:
@@ -203,9 +214,12 @@ class Simulation:
 
                         if var_name in self.variables:
                             var = self.variables[var_name]
-                            var.value = max(min(new_value,
-                                               var.bounds[1] if var.bounds else float('inf')),
-                                            var.bounds[0] if var.bounds else float('-inf'))
+                            if isinstance(new_value, (list, tuple)):
+                                var.value = list(new_value)   # an array value (1.1, §2.5) is not clamped
+                            else:
+                                var.value = max(min(new_value,
+                                                   var.bounds[1] if var.bounds else float('inf')),
+                                                var.bounds[0] if var.bounds else float('-inf'))
                             self.asteval.symtable[var_name] = var.value
                             if var_name not in self.variable_history:
                                 self.variable_history[var_name] = []

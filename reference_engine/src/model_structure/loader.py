@@ -6,6 +6,7 @@ from ..yaml_io import safe_load
 from typing import Dict, Set, Any, List
 from asteval import Interpreter
 import os
+from .place_time import register_table, rows_dynamics
 import logging
 
 logger = logging.getLogger(__name__)
@@ -119,15 +120,29 @@ class Loader:
             imp_name = str(imp_name)
             imp_name_normalized = imp_name.replace('\\', '/')
 
+            # LM format 1.1 (ADR 0178): a path that starts with / names a file of the model library from its root,
+            # also from a file outside the library, such as the lm/ folder of a game repository.
+            library_root = models_root or configured_dir
+            if imp_name_normalized.startswith('/') and not imp_name_normalized.startswith('//') and library_root:
+                imp_name_normalized = imp_name_normalized.lstrip('/')
+                imp_base_path = os.path.join(library_root, imp_name_normalized.replace('/', os.sep))
+                imp_candidates = self._yaml_path_candidates(imp_base_path)
+                imp_path = next((candidate for candidate in imp_candidates if os.path.exists(candidate)), imp_candidates[0])
+                root_real = os.path.realpath(library_root)
+                if not os.path.realpath(imp_path).startswith(root_real + os.sep):
+                    raise ValueError(f"Imported model {imp_name} is outside the models directory. Resolved path: {imp_path}")
+
             # Rooted model path: relative to the models/ directory.
             # Accept both "papers/foo" and legacy "models/papers/foo".
-            if os.path.isabs(imp_name) or imp_name_normalized.startswith('/'):
+            elif os.path.isabs(imp_name) or imp_name_normalized.startswith('/'):
                 raise ValueError(
                     f"Imported model {imp_name} uses an absolute filesystem path. "
                     "Use a models-root-relative path (e.g. papers/paper2/foo) or a relative path (./foo, ../foo)."
                 )
 
-            if imp_name_normalized.startswith('.'):
+            if imp_path is not None:
+                pass   # resolved above from the library root
+            elif imp_name_normalized.startswith('.'):
                 imp_base_path = os.path.normpath(os.path.join(current_dir, imp_name_normalized.replace('/', os.sep)))
                 imp_candidates = self._yaml_path_candidates(imp_base_path)
                 imp_path = next((candidate for candidate in imp_candidates if os.path.exists(candidate)), imp_candidates[0])
@@ -384,11 +399,25 @@ class Loader:
                 logger.warning(f"Overwriting equation (from {module_name}): {eq_name}")
 
             condition = form_data.get('condition', True)
+            dynamics = dict(form_data.get('dynamics') or {})
+            rows_spec = form_data.get('rows')
+            if rows_spec is not None:
+                # LM format 1.1 (ADR 0178): a table equation becomes one lookup expression per column
+                if not isinstance(rows_spec, dict):
+                    raise ValueError(f"equation '{eq_name}': rows must be a mapping with key, fill and data")
+                csv_root = os.path.join(os.path.dirname(os.path.realpath(self.models_directory)), 'models_csv')
+                table_id = f"{module_name}:{eq_name}:{len(self.equations)}"
+                key, columns = register_table(table_id, rows_spec, csv_root, f"equation '{eq_name}'")
+                for col, expr in rows_dynamics(table_id, key, columns).items():
+                    if col in dynamics:
+                        raise ValueError(f"equation '{eq_name}': {col} is assigned both by dynamics and by rows")
+                    dynamics[col] = expr
             self.equations[eq_name] = Equation(
                 description=form_data.get('description', ''),
                 condition=condition,
                 priority=form_data.get('priority', 0),
-                dynamics=form_data.get('dynamics', {}),
+                dynamics=dynamics,
+                rows=rows_spec,
                 reference=form_data.get('reference'),
                 locator=form_data.get('locator'),
                 step_unit=str(form_data.get('step_unit', '')).lower() or None,
