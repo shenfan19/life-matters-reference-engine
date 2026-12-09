@@ -48,3 +48,17 @@ def test_equation_deprecated_dt_symbol_is_rejected():
     assert not engine.load_models(['test_fixtures/invalid/test_invalid_equation_deprecated_dt'])
     assert 'dt' in engine.loader.last_error
     assert 'step' in engine.loader.last_error
+
+
+def test_equation_writing_a_parameter_is_rejected():
+    engine = _make_engine()
+    assert not engine.load_models(['test_fixtures/invalid/test_invalid_equation_writes_parameter'])
+    assert "'rate'" in engine.loader.last_error
+    assert 'parameter' in engine.loader.last_error
+
+
+def test_equation_writing_an_input_is_rejected():
+    engine = _make_engine()
+    assert not engine.load_models(['test_fixtures/invalid/test_invalid_equation_writes_input'])
+    assert "'dose'" in engine.loader.last_error
+    assert 'input' in engine.loader.last_error

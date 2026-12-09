@@ -26,7 +26,8 @@
 ## File organization
 
 - `test_structural_errors.py` — `validator.py` (step_size, optimization.method, an equation
-  referencing an undeclared variable, the deprecated `dt` symbol)
+  referencing an undeclared variable, the deprecated `dt` symbol, an equation writing an `input`
+  or a `parameter` per ADR 0176)
 - `test_import_errors.py` — `loader.py`'s import/YAML-structure validation (a circular import,
   escaping the models root directory, a non-mapping top-level YAML)
 - `test_evidence_errors.py` — `loader.py`'s evidence validation (`evidence_type` declared on a

@@ -308,6 +308,15 @@ class Validator:
                             'context': f"dynamics key of equation '{eq_name}'"
                         })
                         is_valid = False
+                    # 2b. The type says what sets the value (ADR 0176): an equation writes state only
+                    elif self.variables[dyn_key].type in (VariableType.input, VariableType.parameter):
+                        kind = self.variables[dyn_key].type.value
+                        errors.append(
+                            f"equation '{eq_name}' writes '{dyn_key}', which is a {kind}; an equation writes only "
+                            f"state variables, regimens set inputs and value sets parameters once at load. "
+                            f"Declare '{dyn_key}' as type: state if it changes during the run."
+                        )
+                        is_valid = False
 
                     # 2b. Check the variables used in the dynamics value (the right-hand side)
                     if isinstance(dyn_expr, str):

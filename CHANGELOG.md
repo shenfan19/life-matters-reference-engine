@@ -6,6 +6,10 @@ The YAML model library is outside this file's coverage; it is maintained indepen
 
 ## [Unreleased]
 
+### Backend
+
+- The validator rejects an equation that writes an `input` or a `parameter` (ADR 0176): an equation writes only states, regimens set inputs, and `value` sets parameters once at load. The error names the equation, the variable and its type.
+
 ## [2.0.3] - 2026-12-08
 
 ### GUI
