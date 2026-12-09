@@ -1,4 +1,4 @@
-// runningJobs.ts — the runs going in this browser window, one entry per project (ADR 0176).
+// runningJobs.ts — the runs going in this browser window, one entry per project (ADR 0177).
 //
 // A project runs one job at a time, a simulation or an optimization. On the online demo (SCS mode) a window with
 // several projects open is held to the limits the server gives in /api/config: so many jobs at once, of which so many

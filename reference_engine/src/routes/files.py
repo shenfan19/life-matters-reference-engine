@@ -125,7 +125,7 @@ def _simple_yaml_validate(file_path, models_root):
 
 @router.get("/api/config")
 async def get_config():
-    # in SCS mode, the runs a browser window may have going at once across its projects (ADR 0176)
+    # in SCS mode, the runs a browser window may have going at once across its projects (ADR 0177)
     return {
         "scs_mode": app_state.SCS_MODE,
         "browser_jobs": {"total": app_state.MAX_JOBS_PER_BROWSER, "optimization": app_state.MAX_OPTS_PER_BROWSER},

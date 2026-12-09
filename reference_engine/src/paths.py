@@ -55,7 +55,7 @@ SCS_MODE = os.getenv("SCS_MODE", "false").lower() == "true"
 MAX_CONCURRENT_OPTS = int(os.getenv("LM_MAX_CONCURRENT_OPTS", "2"))
 MAX_CONCURRENT_SIMS = int(os.getenv("LM_MAX_CONCURRENT_SIMS", "5"))
 
-# In SCS mode, the runs one browser window may have going at once across its projects (ADR 0176): a project runs one
+# In SCS mode, the runs one browser window may have going at once across its projects (ADR 0177): a project runs one
 # job at a time, and a window with several projects open is held to this many, of which so many optimizations. The
 # GUI reads them from /api/config and keeps the run buttons of the other projects off; the global caps above still
 # hold for every client.

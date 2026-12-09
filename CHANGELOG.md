@@ -42,7 +42,7 @@ Version 2 reworks the interface of the engine. The work is organised in projects
 
 ### GUI: other changes
 
-- On the online demo one browser window runs at most two jobs at once across its projects, of which one optimization (ADR 0176). The run button of a project that would go past the limit is off, and its tip names the runs that hold it. The limits come from the server.
+- On the online demo one browser window runs at most two jobs at once across its projects, of which one optimization (ADR 0177). The run button of a project that would go past the limit is off, and its tip names the runs that hold it. The limits come from the server.
 - The start and end date fields hold a whole date at every font size.
 - Canvas charts, the simulation chart, the optimization progress chart, the Pareto chart and the Pareto regrouping chart, draw again when their size changes, so they are right after a window or pane resize and when a background tab is shown.
 - The version in the status bar and the About dialog is read from `gui/package.json` at build time, so a release sets it in one place. The 1.3.0 build had shown v1.2.0.
@@ -53,7 +53,7 @@ Version 2 reworks the interface of the engine. The work is organised in projects
 
 - `POST /api/composition` builds and resolves a composition of library models with its sources and conflicts. `POST /api/simulation/start` and `POST /api/optimizer/run_yaml` take a model as data in `model`, loaded with its imports by `LoaderEngine.fetch_data`.
 - `POST /api/merge` is removed.
-- `GET /api/config` gives `browser_jobs`, the runs one browser window may have going at once on the online demo and how many of them may be optimizations, from `LM_MAX_JOBS_PER_BROWSER`, default 2, and `LM_MAX_OPTS_PER_BROWSER`, default 1 (ADR 0176). The global caps `LM_MAX_CONCURRENT_SIMS` and `LM_MAX_CONCURRENT_OPTS` are unchanged.
+- `GET /api/config` gives `browser_jobs`, the runs one browser window may have going at once on the online demo and how many of them may be optimizations, from `LM_MAX_JOBS_PER_BROWSER`, default 2, and `LM_MAX_OPTS_PER_BROWSER`, default 1 (ADR 0177). The global caps `LM_MAX_CONCURRENT_SIMS` and `LM_MAX_CONCURRENT_OPTS` are unchanged.
 
 ### Plugin system
 

@@ -41,7 +41,7 @@ python3 -m venv "$ENGINE_DIR/.venv"
 echo "== 3/7 构建前端静态文件 =="
 (cd "$ENGINE_DIR/gui" && npm ci && npm run build)
 
-echo "== 4/7 写 .env（公网部署保护开关，见 ADR 0078/0128/0129/0176）=="
+echo "== 4/7 写 .env（公网部署保护开关，见 ADR 0078/0128/0129/0177）=="
 cat > "$ENGINE_DIR/.env" <<EOF
 LM_MODELS_PATH=$MODELS_DIR
 SCS_MODE=true

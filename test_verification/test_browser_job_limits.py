@@ -1,4 +1,4 @@
-"""Regression test for the limits of one browser window on the online demo (ADR 0176): GET /api/config gives the
+"""Regression test for the limits of one browser window on the online demo (ADR 0177): GET /api/config gives the
 runs a window may have going at once and how many of them may be optimizations, from LM_MAX_JOBS_PER_BROWSER and
 LM_MAX_OPTS_PER_BROWSER."""
 

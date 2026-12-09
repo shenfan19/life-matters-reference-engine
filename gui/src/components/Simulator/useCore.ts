@@ -73,7 +73,7 @@ export function useCore({
 
   // ── SCS mode ─────────────────────────────────────────────────────────────────
   const [scsMode, setScsMode] = useState(false);
-  // on the online demo, the runs this browser window may have going at once across its projects (ADR 0176)
+  // on the online demo, the runs this browser window may have going at once across its projects (ADR 0177)
   const [jobLimits, setJobLimits] = useState<JobLimits | null>(null);
   useEffect(() => {
     fetch(`${API_BASE}/config`).then(r => r.json()).then(d => {
