@@ -3,7 +3,7 @@
 // opens any model by its title.
 
 import { test, expect, type Page } from '@playwright/test';
-import { waitForTree } from './helpers';
+import { waitForTree, libraryBeside } from './helpers';
 
 const MODEL_A = 'test_fixtures/valid/test_valid_equation_condition.yaml';
 const MODEL_B = 'test_fixtures/valid/test_valid_banister_v1_step_1h.yaml';
@@ -27,6 +27,7 @@ test('a starred model is a favorite in the library and in the picker of every pr
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await waitForTree(page);
+  await libraryBeside(page);
 
   // star a model in the library: it is listed under the favorites
   await openInLibrary(page, MODEL_A);
@@ -41,17 +42,20 @@ test('a starred model is a favorite in the library and in the picker of every pr
   await page.getByTestId(`model-picker-row-${MODEL_B}`).click();
   await expect(shown(page).getByTestId('model-picker')).toContainText(/banister/i, { timeout: 15_000 });
 
-  // a new project lists the favorite in its picker, and picking it opens it there
+  // a new project opens on the library with the favorite at the top; a click opens it on its overview, and the
+  // picker of that project lists it too
   await page.getByTestId('project-new').click();
   await expect(shown(page)).toHaveCount(1);
-  await expect(shown(page).getByTestId(`model-favorite-row-${MODEL_A}`)).toBeVisible();
-  await shown(page).getByTestId('model-picker').click();
-  await page.getByTestId(`model-picker-row-${MODEL_A}`).click();
+  await shown(page).getByTestId(`model-favorite-row-${MODEL_A}`).click();
   await expect(shown(page).getByTestId('model-picker')).toContainText(/equation|condition|thermostat/i, { timeout: 15_000 });
+  await shown(page).getByTestId('model-picker').click();
+  await expect(page.getByTestId(`model-picker-row-${MODEL_A}`)).toBeVisible();
+  await page.keyboard.press('Escape');
 
   // the favorite stays after a reload, and the star takes it away
   await page.reload();
   await waitForTree(page);
+  await shown(page).getByTestId('center-tab-library').click();
   await expect(shown(page).getByTestId(`model-favorite-row-${MODEL_A}`)).toBeVisible();
   await shown(page).getByTestId(`model-favorite-row-${MODEL_A}`).getByTestId(`model-fav-${MODEL_A}`).click();
   await expect(shown(page).getByTestId('model-favorites')).toHaveCount(0);

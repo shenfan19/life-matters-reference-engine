@@ -9,7 +9,7 @@ from time import time as _time
 from typing import Dict, Any
 from fastapi import HTTPException
 from paths import (PROJECT_ROOT, SRC_DIR, BACKEND_DIR, MODELS_DIR, OUTPUT_DIR, SCS_MODE,
-                    MAX_CONCURRENT_OPTS, MAX_CONCURRENT_SIMS)
+                    MAX_CONCURRENT_OPTS, MAX_CONCURRENT_SIMS, MAX_JOBS_PER_BROWSER, MAX_OPTS_PER_BROWSER)
 
 plugin_manager = None
 loader_engine = None

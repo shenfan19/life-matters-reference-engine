@@ -52,6 +52,45 @@ export const isCompositionKey = (key: string | null | undefined): boolean => !!k
 // The short name of a member, its file name without the suffix.
 export const memberName = (key: string) => key.split('/').pop()!.replace(/\.ya?ml$/i, '');
 
+// The members a composition key names, in the order of the key.
+export const membersOfKey = (key: string): string[] => isCompositionKey(key) ? key.slice(PREFIX.length).split('|') : [key];
+
+// One entry of the models a project opened: a model, members of one, or a composition with its members in order and
+// its sources as they were last used.
+export interface Recent {
+  members: string[];
+  sources: Sources;
+}
+
+// the most entries a project keeps
+export const HISTORY_MAX = 20;
+
+// the key an entry is opened under: the model, or the composition of its members
+export const recentKey = (r: Recent) => r.members.length >= 2 ? compositionKey(r.members) : r.members[0];
+
+// The history with an entry put first; an entry for the same model or the same set of members is replaced, so a
+// composition comes back with the order and the sources it was last used with. `replaces` is the key of an entry the
+// new one stands for, a step of the same selection made one model at a time, and it is taken out too.
+export function withRecent(history: Recent[], entry: Recent, replaces: string | null = null): Recent[] {
+  const key = recentKey(entry);
+  return [entry, ...history.filter(r => recentKey(r) !== key && recentKey(r) !== replaces)].slice(0, HISTORY_MAX);
+}
+
+// A selection made one model at a time: a plain click, or the picker, starts it, and Ctrl, Shift and the checkboxes
+// add a model or take one out. Each step opens the model or composition it gives, so the pages follow without a button
+// to confirm. The steps are one selection until it is used, by editing a setting or starting a run.
+export interface PickChain {
+  // the last change came from Ctrl, Shift or a checkbox
+  stepping: boolean;
+  // nothing has been edited or run on the selection since its last step
+  open: boolean;
+  // the entry of the history this selection made, which its next step replaces; null when the entry was already in
+  // the history before, so an entry the user had is never taken away
+  key: string | null;
+}
+
+export const NO_CHAIN: PickChain = { stepping: false, open: false, key: null };
+
 // The variables a saved session refers to that are not among the given ones: in the plans and their events, the
 // input events, the objectives and the constraints. Each is an object with a `variable` field somewhere in the session.
 export function missingRefs(session: unknown, variables: Set<string>): string[] {

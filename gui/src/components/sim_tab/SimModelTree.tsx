@@ -3,8 +3,8 @@ import { Button, Empty, Input, Spin, Tooltip, Tree } from 'antd';
 import {
   CaretRightFilled, CloseCircleOutlined, ClusterOutlined, FilterOutlined,
   FolderOutlined, LoadingOutlined, ReloadOutlined,
-  UnorderedListOutlined, EditOutlined, PlusOutlined, UploadOutlined,
-  ScissorOutlined, StarFilled, StarOutlined, CheckSquareOutlined,
+  UnorderedListOutlined, EditOutlined, UploadOutlined, BuildOutlined,
+  StarFilled, StarOutlined, CheckSquareOutlined,
 } from '@ant-design/icons';
 import type { DataNode, ModelFile } from '../../types';
 import { getC } from '../../core/theme';
@@ -34,24 +34,16 @@ export interface SimModelTreeProps {
   runningModelKey: string | null;
   runningModelTitle?: string | null;
   onNavigateToRunning?: () => void;
-  // Builder mode
-  builderMode?: boolean;
-  builderCheckedFiles?: string[];
-  onToggleBuilderFile?: (key: string) => void;
+  // opens the model editor on the models selected; with two or more it is where they are put together as a file
   onOpenBuilder?: () => void;
-  onNewFile?: () => void;
-  onSplitFile?: () => void;
-  splitting?: boolean;
   onImportFile?: () => void;
-  onBuilderUpload?: () => void;
   sessionModels?: ModelFile[];
   onSelectSessionModel?: (model: ModelFile) => void;
   onClearSessionModel?: (key: string) => void;
-  scsMode?: boolean;
   sessionKeys?: Set<string>;
   onReloadModel?: () => void;
-  // Multi-select mode, used while a plugin that asked for ui.model_selection: multi is open.
-  // It shows the same checkboxes as the builder, with its own list of ticked keys.
+  // Multi-select mode: a checkbox on every model, while the switch is on or a plugin that takes several models is
+  // open. The keys ticked are the models selected.
   multiSelectMode?: boolean;
   multiCheckedKeys?: string[];
   onToggleMultiChecked?: (key: string) => void;
@@ -98,19 +90,11 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
   total, isDarkMode, c, t,
   handleSelect,
   runningModelKey, onNavigateToRunning,
-  builderMode = false,
-  builderCheckedFiles = [],
-  onToggleBuilderFile,
   onOpenBuilder,
-  onNewFile,
-  onSplitFile,
-  splitting = false,
   onImportFile,
-  onBuilderUpload,
   sessionModels = [],
   onSelectSessionModel,
   onClearSessionModel,
-  scsMode = false,
   sessionKeys = new Set<string>(),
   onReloadModel,
   multiSelectMode = false,
@@ -126,9 +110,9 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
 }) => {
   const favorites = useFavorites();
   const favSet = React.useMemo(() => new Set(favorites), [favorites]);
-  const checkboxMode = builderMode || multiSelectMode;
-  const checkedList = builderMode ? builderCheckedFiles : multiCheckedKeys;
-  const toggleChecked = builderMode ? onToggleBuilderFile : onToggleMultiChecked;
+  const checkboxMode = multiSelectMode;
+  const checkedList = multiCheckedKeys;
+  const toggleChecked = onToggleMultiChecked;
   const flattenTree = (nodes: DataNode[]): any[] => {
     let flat: any[] = [];
     nodes.forEach(n => {
@@ -180,8 +164,8 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
   const pickKey = (key: string, e: React.MouseEvent) =>
     onPick ? onPick(key, modsOf(e), shownOrder) : handleSelect([key]);
 
-  // Builder mode: custom title renderer with checkbox for leaf nodes
-  const builderTitleRender = (node: any) => {
+  // Multi-select mode: a checkbox before every model
+  const checkTitleRender = (node: any) => {
     if (!node.isLeaf) {
       return <span data-testid={`model-tree-folder-${node.key}`} style={{ color: c.textSec }}>{node.titleStr || node.title}</span>;
     }
@@ -289,32 +273,7 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
           {t('sim.scene.header')} ({total})
         </span>
 
-        {builderMode ? (
-          <>
-            <Tooltip title={t('sim.tree.new_file')}>
-              <Button size="small" type="text" icon={<PlusOutlined />}
-                onClick={onNewFile}
-                style={{ color: c.primary, padding: '0 4px' }}
-              />
-            </Tooltip>
-            <Tooltip title={t('sim.tree.upload_yaml')}>
-              <Button size="small" type="text" icon={<UploadOutlined />}
-                onClick={onBuilderUpload}
-                style={{ color: c.primary, padding: '0 4px' }}
-              />
-            </Tooltip>
-            <Tooltip title={
-              scsMode ? t('sim.tree.split_scs_disabled')
-                : builderCheckedFiles.length === 1 ? t('sim.tree.split_file') : t('sim.tree.select_one_file')
-            }>
-              <Button size="small" type="text" icon={<ScissorOutlined />} loading={splitting}
-                onClick={onSplitFile}
-                disabled={scsMode || builderCheckedFiles.length !== 1}
-                style={{ color: (!scsMode && builderCheckedFiles.length === 1) ? c.primary : c.textMute, padding: '0 4px' }}
-              />
-            </Tooltip>
-          </>
-        ) : multiSelectMode ? (
+        {multiSelectMode ? (
           <>
             {onTogglePickMany && (
               <Tooltip title={t('sim.tree.pick_many')}>
@@ -369,6 +328,15 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
             </Tooltip>
           </>
         )}
+        {/* two models or more selected: the model editor puts them together as a scenario file */}
+        {onOpenBuilder && multiCheckedKeys.length >= 2 && (
+          <Tooltip title={t('sim.tree.compose_tip')}>
+            <Button size="small" type="primary" ghost icon={<BuildOutlined />} data-testid="model-library-compose"
+              onClick={onOpenBuilder} style={{ padding: '0 6px' }}>
+              {t('sim.tree.compose', { n: multiCheckedKeys.length })}
+            </Button>
+          </Tooltip>
+        )}
       </div>
 
       <div style={{ flex: 1, overflowY: 'auto', padding: '6px 8px' }}>
@@ -422,15 +390,8 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
                 style={{ display: 'flex', alignItems: 'center', padding: '3px 6px', borderRadius: 4,
                   cursor: 'pointer',
                   background: isSel ? (isDarkMode ? '#1a3a22' : '#f0faf0') : 'transparent' }}>
-                {builderMode && (
-                  <input type="checkbox" readOnly
-                    checked={builderCheckedFiles.includes(m.key)}
-                    onClick={e => { e.stopPropagation(); onToggleBuilderFile?.(m.key); }}
-                    style={{ width: 12, height: 12, cursor: 'pointer', accentColor: c.primary, flexShrink: 0, marginRight: 4 }}
-                  />
-                )}
                 <span style={{ flex: 1, position: 'relative', fontSize: 'calc(var(--lm-font-size, 14px) * 0.8571)', minWidth: 0 }}>
-                  {!builderMode && isRunning && (
+                  {isRunning && (
                     <Tooltip title={t('sim.tree.running_tip')}>
                       <span
                         onClick={e => { e.stopPropagation(); onNavigateToRunning?.(); }}
@@ -505,7 +466,7 @@ const SimModelTree: React.FC<SimModelTreeProps> = ({
                   onExpand={setExpandedKeys}
                   selectedKeys={[]}
                   treeData={filteredTree}
-                  titleRender={builderTitleRender}
+                  titleRender={checkTitleRender}
                 />
               ) : (
                 <Tree expandedKeys={treeExpanded} onExpand={setExpandedKeys}

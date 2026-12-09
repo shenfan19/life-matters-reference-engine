@@ -3,7 +3,7 @@
 // the session could not be removed, and an upload ended in a 500 that the page did not explain.
 
 import { test, expect } from '@playwright/test';
-import { fixture, waitForTree } from './helpers';
+import { fixture, waitForTree, libraryBeside } from './helpers';
 
 test.describe('model tree', () => {
   test.setTimeout(180_000);
@@ -32,6 +32,7 @@ test.describe('model tree', () => {
   test('a model imported into the session can be removed, and a second upload of the same name replaces it', async ({ page }) => {
     await page.goto('/');
     await waitForTree(page);
+    await libraryBeside(page);
     const input = page.locator('input[type=file][accept=".yaml,.yml"]').first();
     const remove = page.locator('[data-testid^="model-tree-session-remove-"]');
 

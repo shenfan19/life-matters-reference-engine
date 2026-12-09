@@ -83,7 +83,7 @@ export function useSimulationModule(core: Core) {
     inputEvents, inputVars, plans, activePlanId,
     simStartDate, simEndDate, stepValue, stepUnit,
     simRuns, mcSeed,
-    setRunOutputVars, setOutputWarnings, setRunningModelKey: runtime.setRunningModelKey, setSimLogs,
+    setRunOutputVars, setOutputWarnings, setRunningModelKey: runtime.setRunning('simulation'), setSimLogs,
     setInputEvents, setMode, switchCenterTab,
     stopOptJobs: () => runtime.stopOthers('simulation'),
     autoSaveLocal: autoSaveLocal && !scsMode,

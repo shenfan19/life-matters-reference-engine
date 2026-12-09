@@ -19,11 +19,9 @@ test('a page opens beside the main one, the two swap, and the choice comes back 
   await waitForTree(page);
   const project = await firstProject(page);
 
-  // a new project shows the model library on the left of the main page, where the model tree was
-  await expect(project.getByTestId('page-beside-library')).toBeVisible();
-  await expect(project.getByTestId('page-area')).toHaveAttribute('data-side-at', 'left');
-  await project.getByTestId('page-side-flip').click();
-  await expect(project.getByTestId('page-area')).toHaveAttribute('data-side-at', 'right');
+  // a new project shows one page, the model library, with nothing beside it
+  await expect(project.getByTestId('center-tab-library')).toHaveAttribute('aria-pressed', 'true');
+  await expect(project.locator('[data-testid^="page-beside-"]')).toHaveCount(0);
 
   // Overview is the main page; Simulation, added from the library, opens beside it from its button's menu
   await addPage(page, 'simulation');
@@ -34,6 +32,11 @@ test('a page opens beside the main one, the two swap, and the choice comes back 
   await expect(project.getByTestId('page-beside-simulation')).toBeVisible();
   await expect(project.getByTestId('center-tab-simulation')).toHaveAttribute('data-beside', 'true');
   await expect(project.getByTestId('center-tab-intro')).toHaveAttribute('aria-pressed', 'true');
+  // the page beside moves to the other side
+  await expect(project.getByTestId('page-area')).toHaveAttribute('data-side-at', 'right');
+  await project.getByTestId('page-side-flip').click();
+  await expect(project.getByTestId('page-area')).toHaveAttribute('data-side-at', 'left');
+  await project.getByTestId('page-side-flip').click();
 
   // the swap button puts Simulation on the main page and Overview beside it
   await project.getByTestId('page-swap').click();
@@ -106,12 +109,12 @@ test('each project adds its own pages from the plugin library and removes them f
   await page.getByTestId('rail-remove-optimization').click();
   await expect(first.getByTestId('center-tab-optimization')).toHaveCount(0);
 
-  // removing the main page shows the next page on the rail
+  // removing the main page shows the first page left on the rail
   await first.getByTestId('plugin-rail-ve_graph').click();
   await first.getByTestId('rail-slot-ve_graph').click({ button: 'right' });
   await page.getByTestId('rail-remove-ve_graph').click();
   await expect(first.getByTestId('plugin-host-ve_graph')).toHaveCount(0);
-  await expect(first.getByTestId('center-tab-intro')).toHaveAttribute('aria-pressed', 'true');
+  await expect(first.getByTestId('center-tab-library')).toHaveAttribute('aria-pressed', 'true');
 
   // the model library can go too, and the last page stays
   await first.getByTestId('rail-slot-library').click({ button: 'right' });

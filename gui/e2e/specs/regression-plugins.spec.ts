@@ -3,7 +3,7 @@
 // failed as a whole when one ticked model could not be validated.
 
 import { test, expect } from '@playwright/test';
-import { waitForTree, addPage } from './helpers';
+import { waitForTree, addPage, libraryBeside } from './helpers';
 
 test.describe('plugins', () => {
   test.setTimeout(240_000);
@@ -26,6 +26,7 @@ test.describe('plugins', () => {
   test('Body Map: clicking an organ filters the model tree, the bar clears the filter, and Compose opens', async ({ page }) => {
     await page.goto('/');
     await waitForTree(page);
+    await libraryBeside(page);
     await addPage(page, 'body_map');
     await page.getByTestId('plugin-rail-body_map').click();
     const body = page.frameLocator('[data-testid="plugin-host-body_map"]');
@@ -50,6 +51,7 @@ test.describe('plugins', () => {
   test('VE Graph draws the models ticked in the tree together', async ({ page }) => {
     await page.goto('/');
     await waitForTree(page);
+    await libraryBeside(page);
     await addPage(page, 've_graph');
     await page.getByTestId('plugin-rail-ve_graph').click();
     const search = page.getByPlaceholder(/search|搜索|rechercher|搜尋/i).first();

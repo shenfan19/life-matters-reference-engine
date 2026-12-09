@@ -24,27 +24,26 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
   useModules(core);
   useSessionGate(core);
   const {
-    reloadModel, pluginView, builderOpen, storyTree, selectedKey, setSelectedKey, centerTab, setCenterTab,
+    reloadModel, pluginView, storyTree, selectedKey, setSelectedKey, centerTab, setCenterTab,
     setMode, loadFileContent, pluginViewId, setPluginViewId, bundlePlugins, setExpandedKeys, expandedKeys,
     importFileRef, handleImportFile, builderUploadRef, handleBuilderUpload,
     SECTION_H, storyFilter, setStoryFilter, storyViewMode, setStoryViewMode, treeLoading, total,
     isDarkMode, c, t, handleSelect, handleTreeNodeClick, runningModelKey, runningModelTitle,
-    navigateToRunning, builderCheckedFiles, toggleBuilderFile, openBuilder, setNewFileDialogOpen,
-    handleSplit, splitting, scsMode, sessionKeys, sessionModels, selectSessionModel,
-    clearSessionModel, closeBuilder, selectedModel, language,
+    navigateToRunning, setNewFileDialogOpen,
+    scsMode, sessionKeys, sessionModels, selectSessionModel,
+    clearSessionModel, selectedModel, language,
     newFileDialogOpen, creatingFile,
     handleCreateFile, setNewFilePath, newFilePath,
     railPages, setRailPages, sidePage, setSidePage, sideShare, setSideShare, sideAt, setSideAt,
   } = core;
 
   // ── pages: the main one and the one beside it ─────────────────────────────────
-  // The main page is the open plugin or else centerTab. The page beside is a view or a plugin, never the model editor.
-  // While the editor is open the model library is beside it, because the files the editor works on are ticked there;
-  // the page the project keeps beside comes back when the editor closes.
+  // The main page is the open plugin or else centerTab. The page beside is a view or a plugin. The model editor is a
+  // page like the others: it shows the models selected (ADR 0175).
   const mainPage = pluginView?.id ?? centerTab;
-  const side = builderOpen ? 'library' : sidePage;
+  const side = sidePage;
   const sidePlugin = side ? bundlePlugins.find(p => p.id === side) ?? null : null;
-  const sideView = side && !sidePlugin && side !== 'builder' ? getView(side) : undefined;
+  const sideView = side && !sidePlugin ? getView(side) : undefined;
   const showSide = side !== null && side !== mainPage && (!!sidePlugin || !!sideView?.component);
   // a plugin named beside that the backend no longer lists is let go once the list is known
   useEffect(() => {
@@ -56,18 +55,17 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
   const showMain = useCallback((id: string) => {
     if (bundlePlugins.some(p => p.id === id)) { setPluginViewId(id); return; }
     setPluginViewId(null);
-    if (id === 'builder') { if (!builderOpen) openBuilder(); return; }
     setCenterTab(id as CenterTab);
     if (id === 'simulation') setMode('sim');
     if (id === 'optimization') setMode('opt');
-  }, [bundlePlugins, builderOpen, openBuilder, setPluginViewId, setCenterTab, setMode]);
+  }, [bundlePlugins, setPluginViewId, setCenterTab, setMode]);
   // choosing the page shown beside makes it the main page, and the main page goes beside
   const selectPage = useCallback((id: string) => {
-    if (id === sidePage && !builderOpen) setSidePage(mainPage === 'builder' ? null : mainPage);
+    if (id === sidePage) setSidePage(mainPage);
     showMain(id);
-  }, [sidePage, builderOpen, mainPage, showMain, setSidePage]);
+  }, [sidePage, mainPage, showMain, setSidePage]);
   const openBeside = useCallback((id: string) => {
-    if (id !== 'builder' && id !== mainPage) setSidePage(id);
+    if (id !== mainPage) setSidePage(id);
   }, [mainPage, setSidePage]);
   // A page that is open is on the rail: a deep link, the editor opened from the library or a plugin that opens
   // another one may show a page the project had not added, and its button is added then.
@@ -119,7 +117,7 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
   const { composition, members, sources, pickMany, setPickMany } = core;
   // the library shows checkboxes when the user asks for them, and while a plugin that takes several models is on
   // either page; the address bar names the composition, or the model, of the main page
-  const mainMulti = pluginView?.modelSelection === 'multi' && !builderOpen;
+  const mainMulti = pluginView?.modelSelection === 'multi';
   const multiSelectMode = pickMany || mainMulti || (showSide && sidePlugin?.modelSelection === 'multi');
   // every model leaf of the tree by key
   const modelLeaves = useMemo(() => {
@@ -151,7 +149,7 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
     composition: members.length >= 2 ? { members, sources } : null,
     applyCheckedPaths: selectByPaths, canApplyChecked: modelLeaves.size > 0,
     openComposition: composition.openLinked,
-    paused: builderOpen || !core.focused,
+    paused: !core.focused,
     projectId: core.projectId,
   });
 
@@ -202,15 +200,19 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
     selectedKey, treeLoading, total, isDarkMode, c, t,
     loadFileContent, handleSelect, handleTreeNodeClick,
     runningModelKey, runningModelTitle, onNavigateToRunning: navigateToRunning,
-    builderMode: builderOpen, builderCheckedFiles, onToggleBuilderFile: toggleBuilderFile, onOpenBuilder: openBuilder,
-    onNewFile: () => setNewFileDialogOpen(true),
-    onSplitFile: handleSplit, splitting,
-    onImportFile: () => importFileRef.current?.click(), onBuilderUpload: () => builderUploadRef.current?.click(),
-    scsMode, sessionKeys, onReloadModel: reloadModel,
+    // the models selected are put together, or the one selected is edited, in the model editor
+    onOpenBuilder: () => showMain('builder'),
+    onImportFile: () => importFileRef.current?.click(),
+    sessionKeys, onReloadModel: reloadModel,
     multiSelectMode, multiCheckedKeys: composition.selected,
     onToggleMultiChecked: composition.toggle,
     onClearMultiChecked: () => { if (composition.selected.length > 1) composition.select([composition.selected[0]]); },
-    onPick: composition.pick,
+    // a plain click on a model while the library is the main page opens the model on its overview; Ctrl and Shift
+    // keep the library, where the selection is being made
+    onPick: (key, mods, order) => {
+      composition.pick(key, mods, order);
+      if (!mods.add && !mods.range && mainPage === 'library') showMain('intro');
+    },
     pickMany, onTogglePickMany: () => setPickMany(!pickMany),
     sessionModels, onSelectSessionModel: selectSessionModel, onClearSessionModel: clearSessionModel,
   };
@@ -227,16 +229,12 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
           builtins={railViews().map(v => ({ key: v.id, label: t(v.labelKey), icon: v.icon, desc: v.descKey ? t(v.descKey) : '' }))}
           plugins={bundlePlugins}
           pages={railPages} onPagesChange={setRailPages} defaultPages={DEFAULT_RAIL_PAGES} onRemove={removePage}
-          activeId={pluginView?.id ?? (builderOpen ? 'builder' : centerTab)}
+          activeId={mainPage}
           sideId={side}
           onSelectBuiltin={selectPage}
           onSelectPlugin={selectPage}
           onOpenBeside={openBeside}
           onCloseBeside={() => setSidePage(null)}
-          builderOpen={builderOpen}
-          builderCloseLabel={t('sim.builder.close_edit')}
-          builderLockedTip={t('sim.builder.tab_locked')}
-          onCloseBuilder={closeBuilder}
           labels={{
             library: t('sim.rail.library'), add: t('sim.rail.add'), added: t('sim.rail.added'), reset: t('sim.rail.reset'),
             openBeside: t('sim.rail.open_beside'), closeBeside: t('sim.rail.close_beside'), remove: t('sim.rail.remove'),
@@ -285,14 +283,12 @@ const Simulator: React.FC<SimulatorProps> = (props) => {
                       {sideAt === 'left' ? <PicRightOutlined /> : <PicLeftOutlined />}
                     </button>
                   </Tooltip>
-                  {!builderOpen && <>
                   <Tooltip title={t('sim.rail.swap')}>
                     <button data-testid="page-swap" aria-label={t('sim.rail.swap')} onClick={swapPages} style={besideBtn(c)}><SwapOutlined /></button>
                   </Tooltip>
                   <Tooltip title={t('sim.rail.close_beside')}>
                     <button data-testid="page-beside-close" aria-label={t('sim.rail.close_beside')} onClick={() => setSidePage(null)} style={besideBtn(c)}><CloseOutlined /></button>
                   </Tooltip>
-                  </>}
                 </div>
                 <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
                   {sidePlugin

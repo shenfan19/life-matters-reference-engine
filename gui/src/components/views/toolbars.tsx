@@ -60,8 +60,9 @@ export function modelToolbarOf(core: Core, rightContent?: React.ReactNode) {
       rightContent={rightContent}
       picker={
         <ModelPicker tree={core.storyTree} selectedKey={selectedKey} title={selectedModel?.title ?? null}
-          openedKeys={Object.keys(core.session.modelSessionsRef.current ?? {})}
-          onPick={key => core.composition.select([key])} t={t} c={c as any} />
+          history={core.history}
+          onPick={entry => core.composition.select(entry.members, entry.sources)} onForget={core.forgetRecent}
+          t={t} c={c as any} />
       }
       scsMode={scsMode} autoSaveLocal={autoSaveLocal} onAutoSaveLocalChange={setAutoSaveLocal}
       t={t} c={c as any}
@@ -91,7 +92,9 @@ export function simControlsOf(core: Core, sim: SimulationModule) {
       status={status} sessionSeed={sessionSeed}
       plans={sim.plans} simStartDate={simStartDate} simEndDate={simEndDate}
       stepValue={stepValue} stepUnit={stepUnit} simRuns={simRuns} mcSeed={mcSeed}
-      selectedModel={selectedModel} isOtherRunning={runtime.isOtherRunning} otherRunningTip={runtime.otherRunningTip ?? ''}
+      selectedModel={selectedModel}
+      isOtherRunning={runtime.isOtherRunning || !!runtime.simLimitTip}
+      otherRunningTip={runtime.otherRunningTip ?? runtime.simLimitTip ?? ''}
       onStart={() => {
         // Snapshot current completed run before overwriting with new run
         if (simulationData.length > 0 && status === 'completed') {
@@ -130,7 +133,9 @@ export function optControlsOf(core: Core, opt: OptimizationModule) {
       optResult={opt.optResult} storedOptResult={opt.storedOptResult}
       simStartDate={simStartDate} simEndDate={simEndDate}
       stepValue={optStepValue} stepUnit={optStepUnit} simRuns={optMcRuns} mcSeed={optMcSeed}
-      selectedModel={selectedModel} isOtherRunning={runtime.isOtherRunning} otherRunningTip={runtime.otherRunningTip ?? ''}
+      selectedModel={selectedModel}
+      isOtherRunning={runtime.isOtherRunning || !!runtime.optLimitTip}
+      otherRunningTip={runtime.otherRunningTip ?? runtime.optLimitTip ?? ''}
       onStart={() => { session.markEdited(); opt.startOptimization(); }} onCancel={opt.cancelOptimization}
       onWarmStartChange={opt.setWarmStartEnabled}
       onSimStartDateChange={v => setEdited('simStartDate', v)}

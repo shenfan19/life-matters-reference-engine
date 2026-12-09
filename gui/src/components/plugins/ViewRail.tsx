@@ -5,15 +5,14 @@
 // (registry.ts). The plus at the foot of the strip opens the plugin library, which lists every page by group with what
 // it does and adds it to the strip; a right-click on the empty strip opens the library or restores the default pages.
 // A right-click on a button opens that page beside the main one, closes the page beside, or removes the button. The
-// pages, the page beside and its side belong to the project and are kept with it (useCore, ADR 0173). While the model
-// library is being edited the other pages are locked and the editor's button has a cross that closes it. In the compact
+// pages, the page beside and its side belong to the project and are kept with it (useCore, ADR 0173). In the compact
 // display style the buttons are icons only, with the label in the tip.
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Dropdown, Modal, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
 import {
-  AppstoreOutlined, PlusOutlined, ApartmentOutlined, BarChartOutlined, BoxPlotOutlined, CloseOutlined, ClusterOutlined,
+  AppstoreOutlined, PlusOutlined, ApartmentOutlined, BarChartOutlined, BoxPlotOutlined, ClusterOutlined,
   DotChartOutlined, FileTextOutlined, PictureOutlined, TableOutlined, UserOutlined,
 } from '@ant-design/icons';
 import type { getC } from '../../core/theme';
@@ -67,11 +66,6 @@ interface Props {
   onSelectPlugin: (id: string) => void;
   onOpenBeside: (id: string) => void;
   onCloseBeside: () => void;
-  // model library editing: while it is open the other views are locked and its button has a close cross
-  builderOpen: boolean;
-  builderCloseLabel: string;
-  builderLockedTip: string;
-  onCloseBuilder: () => void;
   // the menus and the plugin library
   labels: {
     library: string; add: string; added: string; reset: string;
@@ -86,7 +80,6 @@ interface Item { id: string; label: string; icon: React.ReactNode; builtin: bool
 const ViewRail: React.FC<Props> = ({
   builtins, plugins, pages, onPagesChange, defaultPages, onRemove, activeId, sideId,
   onSelectBuiltin, onSelectPlugin, onOpenBeside, onCloseBeside,
-  builderOpen, builderCloseLabel, builderLockedTip, onCloseBuilder,
   labels, groupLabel, c,
 }) => {
   const [dragId, setDragId] = useState<string | null>(null);
@@ -127,24 +120,23 @@ const ViewRail: React.FC<Props> = ({
 
   const button = (opts: {
     key: string; label: string; icon: React.ReactNode; active: boolean; beside?: boolean;
-    onClick?: () => void; locked?: boolean; tip?: string; testId?: string;
+    onClick?: () => void; tip?: string; testId?: string;
   }) => {
-    const { key, label, icon, active, beside, onClick, locked, tip, testId } = opts;
-    const color = locked ? c.textMute : (active || beside ? c.primary : c.textSec);
+    const { key, label, icon, active, beside, onClick, tip, testId } = opts;
+    const color = active || beside ? c.primary : c.textSec;
     return (
       <Tooltip key={key} title={tip ?? label} placement="right" styles={NO_POINTER}>
         <button
-          onClick={() => { if (!locked && onClick) onClick(); }}
+          onClick={onClick}
           aria-label={label}
           aria-pressed={active}
           data-beside={beside || undefined}
-          aria-disabled={locked || undefined}
           data-testid={testId ?? `view-rail-${key}`}
           style={{
             width: '100%', padding: compact ? '6px 0' : '7px 2px 6px', border: 'none', outline: 'none',
-            cursor: locked ? 'not-allowed' : (onClick ? 'pointer' : 'default'),
+            cursor: onClick ? 'pointer' : 'default',
             display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3,
-            color, opacity: locked ? 0.6 : 1,
+            color,
             background: active ? c.activeBg : 'transparent',
             borderLeft: `2px ${beside ? 'dashed' : 'solid'} ${active || beside ? c.primary : 'transparent'}`,
           }}
@@ -210,12 +202,12 @@ const ViewRail: React.FC<Props> = ({
     {
       key: 'beside',
       label: <span data-testid={`rail-beside-${i.id}`}>{labels.openBeside}</span>,
-      disabled: builderOpen || i.id === 'builder' || i.id === activeId || i.id === sideId,
+      disabled: i.id === activeId || i.id === sideId,
     },
     ...(i.id === sideId ? [{ key: 'close', label: <span data-testid={`rail-close-beside-${i.id}`}>{labels.closeBeside}</span> }] : []),
     {
       key: 'remove', label: <span data-testid={`rail-remove-${i.id}`}>{labels.remove}</span>,
-      disabled: (builderOpen && (i.id === 'builder' || i.id === 'library')) || shown.length <= 1,
+      disabled: shown.length <= 1,
     },
   ];
   const onItemMenu = (i: Item) => ({ key }: { key: string }) => {
@@ -240,7 +232,6 @@ const ViewRail: React.FC<Props> = ({
       >
         {shown.map(i => {
           const isBuilder = i.id === 'builder';
-          const locked = builderOpen && !isBuilder;
           return (
             // a right-click on a button opens its own menu, not the strip's
             <div key={i.id} onContextMenu={e => e.stopPropagation()}>
@@ -260,23 +251,11 @@ const ViewRail: React.FC<Props> = ({
                 >
                   {button({
                     key: i.id, label: i.label, icon: i.icon,
-                    active: activeId === i.id, beside: sideId === i.id && !builderOpen,
+                    active: activeId === i.id, beside: sideId === i.id,
                     onClick: () => (i.builtin ? onSelectBuiltin(i.id) : onSelectPlugin(i.id)),
-                    locked, tip: locked ? builderLockedTip : i.label,
+                    tip: i.label,
                     testId: i.builtin ? (isBuilder ? 'view-rail-builder' : `center-tab-${i.id}`) : `plugin-rail-${i.id}`,
                   })}
-                  {isBuilder && builderOpen && (
-                    <Tooltip title={builderCloseLabel} placement="right" styles={NO_POINTER}>
-                      <button
-                        onClick={onCloseBuilder}
-                        aria-label={builderCloseLabel}
-                        data-testid="view-rail-builder-close"
-                        style={{ position: 'absolute', top: 2, right: 2, width: 18, height: 18, padding: 0, border: 'none', outline: 'none', cursor: 'pointer', borderRadius: 4, background: 'transparent', color: c.textMute, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                      >
-                        <CloseOutlined style={{ fontSize: 10 }} />
-                      </button>
-                    </Tooltip>
-                  )}
                 </div>
               </Dropdown>
             </div>

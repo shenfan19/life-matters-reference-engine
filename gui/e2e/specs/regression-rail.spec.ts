@@ -1,4 +1,5 @@
-// The view rail: the model editor is added to it when it opens from the model library, the buttons can be dragged
+// The view rail: the model editor is added to it when it opens from the model library and is a page like the others
+// (ADR 0175), the buttons can be dragged
 // into another order, and the order and the pages stay with the project after a reload (ADR 0163, 0170, 0173).
 
 import { test, expect, type Page } from '@playwright/test';
@@ -16,21 +17,20 @@ test('model editor from the library, drag to reorder, pages kept after a reload'
   await waitForTree(page);
   expect(await order(page)).toEqual(['library', 'intro']);
 
-  // the edit button of the library opens the editor, whose button joins the rail; the library is beside it, and
-  // the page that was beside comes back when the editor closes
+  // the edit button of the library opens the editor, whose button joins the rail; it is a page like the others, so the
+  // page beside stays and the other buttons work while it is open
+  await page.getByTestId('center-tab-intro').click();
   await addPage(page, 'simulation');
   await page.getByTestId('rail-slot-simulation').click({ button: 'right' });
   await page.getByTestId('rail-beside-simulation').click();
   await page.getByTestId('rail-slot-library').click({ button: 'right' });
   await page.getByTestId('rail-beside-library').click();
-  await page.getByTestId('model-library-edit').click();
-  await expect(page.getByTestId('view-rail-builder-close')).toBeVisible();
+  await page.getByTestId('page-beside-library').getByTestId('model-library-edit').click();
+  await expect(page.getByTestId('view-rail-builder')).toHaveAttribute('aria-pressed', 'true');
   expect(await order(page)).toEqual(['library', 'intro', 'simulation', 'builder']);
-  await expect(page.getByTestId('center-tab-simulation')).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByTestId('page-beside-library')).toBeVisible();
-  await page.getByTestId('view-rail-builder-close').click();
-  await expect(page.getByTestId('view-rail-builder-close')).toHaveCount(0);
-  await expect(page.getByTestId('page-beside-library')).toBeVisible();
+  await page.getByTestId('center-tab-intro').click();
+  await expect(page.getByTestId('center-tab-intro')).toHaveAttribute('aria-pressed', 'true');
 
   // drag Simulation above Overview
   await page.getByTestId('rail-slot-simulation').dragTo(page.getByTestId('rail-slot-intro'));

@@ -69,7 +69,7 @@ export function useOptimizationModule(core: Core) {
     simStartDate, simEndDate, stepValue: optStepValue, stepUnit: optStepUnit,
     optMcRuns, optMcSeed,
     modelSessionsRef: session.modelSessionsRef,
-    setRunningModelKey: runtime.setRunningModelKey,
+    setRunningModelKey: runtime.setRunning('optimization'),
     setCenterTab,
     autoSaveLocal: autoSaveLocal && !scsMode,
     t,

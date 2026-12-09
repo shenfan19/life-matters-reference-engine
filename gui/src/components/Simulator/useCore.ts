@@ -25,8 +25,12 @@ import { useBuilderState } from './useBuilderState';
 import { useCorePersistedUI } from './useCorePersistedUI';
 import { routeTabToCenterTab, type CenterTab } from '../../core/urlRoute';
 import { DEFAULT_RAIL_PAGES } from '../views/registry';
+import { setProjectJob, useRunningJobs, blockingJobs, type JobKind, type JobLimits } from '../../core/runningJobs';
 import { useComposition } from './useComposition';
-import type { Composition, Sources } from '../../core/composition';
+import {
+  compositionKey, isCompositionKey, membersOfKey, recentKey, withRecent, NO_CHAIN, type Composition, type PickChain, type Recent,
+  type Sources,
+} from '../../core/composition';
 
 type Handler = (payload?: any) => void;
 
@@ -45,7 +49,10 @@ export function useCore({
   const { t, language } = useI18n();
   const c = getC(isDarkMode);
   const bundlePlugins = usePlugins();
-  const [pluginViewId, setPluginViewId] = useState<string | null>(routeFor(projectId)?.plugin ?? null);
+  // the main page is kept with the project: a link names it, else the page the project last showed
+  const [pluginViewId, setPluginViewId] = useState<string | null>(() => routeFor(projectId)
+    ? routeFor(projectId)!.plugin
+    : readSP(projectId)?.mainPlugin ?? null);
   const pluginView = bundlePlugins.find(p => p.id === pluginViewId) ?? null;
   const SECTION_H = 26;
 
@@ -66,8 +73,14 @@ export function useCore({
 
   // ── SCS mode ─────────────────────────────────────────────────────────────────
   const [scsMode, setScsMode] = useState(false);
+  // on the online demo, the runs this browser window may have going at once across its projects (ADR 0176)
+  const [jobLimits, setJobLimits] = useState<JobLimits | null>(null);
   useEffect(() => {
-    fetch(`${API_BASE}/config`).then(r => r.json()).then(d => setScsMode(!!d.scs_mode)).catch(() => {});
+    fetch(`${API_BASE}/config`).then(r => r.json()).then(d => {
+      setScsMode(!!d.scs_mode);
+      const b = d.browser_jobs;
+      if (d.scs_mode && b && Number.isFinite(b.total) && Number.isFinite(b.optimization)) setJobLimits({ total: b.total, optimization: b.optimization });
+    }).catch(() => {});
   }, []);
 
   // ── auto-save results to local output/ (non-SCS only; mirrors CLI default behavior) ──
@@ -81,17 +94,13 @@ export function useCore({
 
   // ── navigation ───────────────────────────────────────────────────────────────
   const initialLink = routeFor(projectId);
-  const [centerTab, setCenterTab] = useState<CenterTab>(initialLink ? routeTabToCenterTab(initialLink.tab) : 'intro');
-  const prevTabRef = useRef<CenterTab>(centerTab);
-  // builderOpen stays here (not in useBuilderState) because switchCenterTab below
-  // needs to read it before the session is available, which useBuilderState depends on.
-  const [builderOpen, setBuilderOpen] = useState(false);
-  // Editing the model library takes over the main area, so an open plugin view is closed.
-  useEffect(() => {
-    if (builderOpen) setPluginViewId(null);
-  }, [builderOpen]);
+  // One page at first: a link names its page, a project shows the page it showed last, and a new project opens on its
+  // overview when it has a model and on the model library, where a model is chosen, when it has none (ADR 0173).
+  const [savedPages] = useState(() => readSP(projectId));
+  const [centerTab, setCenterTab] = useState<CenterTab>(() => initialLink
+    ? routeTabToCenterTab(initialLink.tab)
+    : (savedPages?.mainTab as CenterTab | undefined) ?? (savedPages?.selectedKey ? 'intro' : 'library'));
   const switchCenterTab = (tab: string) => {
-    if (builderOpen) return; // locked while the model editor is open
     if (tab === 'plot' || tab === 'setup' || tab === 'simulation') {
       setCenterTab('simulation');
     } else if (tab === 'opt' || tab === 'optimization') {
@@ -103,14 +112,12 @@ export function useCore({
 
   // ── pages of the project ─────────────────────────────────────────────────────
   // Each project lists the views and plugins on its rail, in order, starting with the default ones, and adds the
-  // others from the plugin library (ADR 0173). It may show a second page beside the main one. The main page is centerTab or the open plugin; the page beside is a view id or a plugin id, on the
-  // left or the right of the main page. A project that has never chosen starts with the model library on the left,
-  // where the model tree of 1.x was.
-  const [savedPages] = useState(() => readSP(projectId));
+  // others from the plugin library (ADR 0173). The main page is centerTab or the open plugin. A second page beside it,
+  // a view id or a plugin id on its left or right, is shown only when the user opens one.
   const [railPages, setRailPages] = useState<string[]>(() => savedPages?.railPages ?? DEFAULT_RAIL_PAGES);
-  const [sidePage, setSidePage] = useState<string | null>(() => savedPages?.sidePage !== undefined ? savedPages.sidePage : 'library');
-  const [sideShare, setSideShare] = useState<number>(() => savedPages?.sideShare ?? (savedPages?.sidePage !== undefined ? 0.5 : 0.22));
-  const [sideAt, setSideAt] = useState<'left' | 'right'>(() => savedPages?.sideAt ?? (savedPages?.sidePage !== undefined ? 'right' : 'left'));
+  const [sidePage, setSidePage] = useState<string | null>(() => savedPages?.sidePage ?? null);
+  const [sideShare, setSideShare] = useState<number>(() => savedPages?.sideShare ?? 0.5);
+  const [sideAt, setSideAt] = useState<'left' | 'right'>(() => savedPages?.sideAt ?? 'right');
 
   // ── models selected together (ADR 0174) ─────────────────────────────────────
   // The members of the project's composition in import order, the member each block of settings comes from, and
@@ -141,6 +148,10 @@ export function useCore({
   // ── session ──────────────────────────────────────────────────────────────────
   const { modelSessionsRef, sessionReadyRef, persistSession, clearSession } = useSession(projectId);
   const sessionEditedRef = useRef(false);
+  // The selection being made one model at a time (core/composition.ts); editing or running what is open uses it, and
+  // the next click with Ctrl or Shift starts a new one.
+  const pickChain = useRef<PickChain>({ ...NO_CHAIN });
+  const markEdited = () => { sessionEditedRef.current = true; pickChain.current.open = false; };
   // Each module that keeps something per model registers a getter for its slice. A save asks every getter,
   // so the record in storage is always complete, whichever module changed.
   const sliceGetters = useRef(new Map<string, () => Partial<ModelSession>>());
@@ -148,7 +159,7 @@ export function useCore({
     modelSessionsRef,
     readyRef: sessionReadyRef,
     editedRef: sessionEditedRef,
-    markEdited: () => { sessionEditedRef.current = true; },
+    markEdited,
     clear: clearSession,
     register: (id: string, getter: () => Partial<ModelSession>) => { sliceGetters.current.set(id, getter); },
     save: () => {
@@ -164,7 +175,7 @@ export function useCore({
     setState(prev => ({ ...prev, [key]: val }));
   // Same as `set`, but also marks the session dirty: for user-driven changes, not for a restore on load.
   const setEdited = <K extends keyof SimulationState>(key: K, val: SimulationState[K]) => {
-    sessionEditedRef.current = true;
+    markEdited();
     set(key, val);
   };
 
@@ -203,15 +214,15 @@ export function useCore({
   const builderUploadRef = useRef<HTMLInputElement>(null);
   const {
     sessionModels,
-    builderCheckedFiles, builderSessionMetas, builderAutoEditKey,
+    builderAutoEditKey, splittable,
     newFileDialogOpen, setNewFileDialogOpen, newFilePath, setNewFilePath,
     creatingFile, splitting,
-    openBuilder, closeBuilder, handleBuilderSessionUpdate, toggleBuilderFile, uncheckBuilderFile,
+    handleBuilderSessionUpdate,
     handleSplit, handleCreateFile, handleBuilderUpload, handleImportFile,
     reloadFromYAML, navigateToRunning, runningModelTitle,
     selectSessionModel, clearSessionModel,
   } = useBuilderState({
-    scsMode, centerTab, setCenterTab, prevTabRef, builderOpen, setBuilderOpen,
+    scsMode, centerTab, setCenterTab, showEditor: () => { setPluginViewId(null); setCenterTab('builder'); },
     selectedKey, setSelectedKey, runningModelKey, loadedModels,
     setConfirmedModel, onModelSelect, loadFileTree, loadFileContent,
     clearSession, sessionReadyRef, sessionEditedRef,
@@ -223,18 +234,64 @@ export function useCore({
 
   const composition = useComposition({
     members, setMembers, sources, setSources, compositionRef, selectedKey, setSelectedKey, loadFileContent,
-    sessions: modelSessionsRef, persistSession, reloadModel, t,
+    sessions: modelSessionsRef, persistSession, reloadModel, chain: pickChain, t,
   });
+
+  // ── the models and compositions the project opened, the last first ──────────
+  // The model picker lists them. A project of 2.0.x kept none; it starts from the models it has a session for.
+  // A selection made one model at a time is one entry: each step replaces the entry of the step before, so clicking A
+  // and then B and C with Ctrl leaves A + B + C alone, not A and A + B. Once a setting is edited, a run started or the
+  // member a block comes from chosen on the selection, it is used, and the next step leaves it and makes an entry of its own. An entry that was in the
+  // history before the selection began is never replaced.
+  const [history, setHistory] = useState<Recent[]>(() => savedPages?.history
+    ?? Object.keys(readMS(projectId)).filter(k => !k.startsWith('session/')).map(k => ({ members: membersOfKey(k), sources: {} })));
+  const historyRef = useRef(history);
+  historyRef.current = history;
+  useEffect(() => {
+    if (!selectedKey || selectedKey.startsWith('session/')) return;
+    const entry: Recent | null = isCompositionKey(selectedKey)
+      ? (members.length >= 2 && compositionKey(members) === selectedKey ? { members, sources } : null)
+      : { members: [selectedKey], sources: {} };
+    if (!entry) return;
+    const chain = pickChain.current;
+    const key = recentKey(entry);
+    const replaces = chain.stepping && chain.open && chain.key !== key ? chain.key : null;
+    const made = key === chain.key || !historyRef.current.some(r => recentKey(r) === key);
+    // a new entry starts open; the same entry again, its sources changed, stays as it was
+    pickChain.current = { stepping: false, open: key === chain.key ? chain.open : true, key: made ? key : null };
+    setHistory(h => withRecent(h, entry, replaces));
+  }, [selectedKey, members, sources]);
+  // an entry the user takes out of the history
+  const forgetRecent = (key: string) => setHistory(h => h.filter(r => recentKey(r) !== key));
 
   // ── runtime: one job at a time ───────────────────────────────────────────────
   const stoppers = useRef(new Map<string, () => void>());
   const isOtherRunning = scsMode && !!runningModelKey && runningModelKey !== selectedKey;
   const otherRunningTip = isOtherRunning ? t('sim.msg.other_running_tip', { name: runningModelTitle || '' }) : undefined;
+  // The job of this project is written to the list of the window, which the other projects read; a project closed
+  // takes its job out. While the window is at its limit, the tip says which runs hold it.
+  const windowJobs = useRunningJobs();
+  const setRunning = (kind: JobKind) => (key: string | null) => {
+    setRunningModelKey(key);
+    setProjectJob(projectId, key ? { kind, title: selectedModel?.title ?? key.split('/').pop() ?? key } : null);
+  };
+  useEffect(() => () => setProjectJob(projectId, null), [projectId]);
+  const limitTip = (kind: JobKind) => {
+    const held = blockingJobs(windowJobs, projectId, kind, jobLimits);
+    if (!held.length) return undefined;
+    const names = held.map(j => j.title).join(t('common.list_sep'));
+    // the list holds every other run when the window is at its total, else the optimizations at theirs
+    const atTotal = held.length >= (jobLimits?.total ?? 0);
+    return t(atTotal ? 'sim.msg.window_job_limit' : 'sim.msg.window_opt_limit', { n: held.length, names });
+  };
   const runtime = {
     runningModelKey,
-    setRunningModelKey,
+    setRunning,
     isOtherRunning,
     otherRunningTip,
+    // why a run of this kind cannot start now, because other projects of the window hold the limit
+    simLimitTip: limitTip('simulation'),
+    optLimitTip: limitTip('optimization'),
     // a module says how its job is stopped; starting a job stops the ones the other modules registered
     onStop: (id: string, fn: () => void) => { stoppers.current.set(id, fn); },
     stopOthers: (selfId: string) => { stoppers.current.forEach((fn, id) => { if (id !== selfId) fn(); }); },
@@ -245,6 +302,7 @@ export function useCore({
     storyTree, setExpandedKeys, expandedKeys, loadFileTree, loadFileContent,
     selectedKey, sessionReadyRef, sessionEditedRef,
     mode, openSections, sectionWeights, railPages, sidePage, sideShare, sideAt, members, sources, pickMany, projectId,
+    mainTab: centerTab, mainPlugin: pluginViewId, history,
   });
 
   // filled by useModules, one entry per view that has a module, in the order of the views
@@ -266,7 +324,7 @@ export function useCore({
     // navigation
     mode, setMode, centerTab, setCenterTab, switchCenterTab,
     pluginViewId, setPluginViewId, pluginView, bundlePlugins,
-    composition, members, sources, pickMany, setPickMany,
+    composition, members, sources, pickMany, setPickMany, history, forgetRecent,
     railPages, setRailPages, sidePage, setSidePage, sideShare, setSideShare, sideAt, setSideAt,
     // model library
     storyTree, setStoryTree, expandedKeys, setExpandedKeys, storyViewMode, setStoryViewMode,
@@ -275,11 +333,11 @@ export function useCore({
     handleSelect, handleTreeNodeClick, total,
     runningModelKey, runningModelTitle, navigateToRunning,
     // model editor
-    builderOpen, setBuilderOpen, importFileRef, builderUploadRef, sessionModels,
-    builderCheckedFiles, builderSessionMetas, builderAutoEditKey,
+    importFileRef, builderUploadRef, sessionModels,
+    builderAutoEditKey, splittable,
     newFileDialogOpen, setNewFileDialogOpen, newFilePath, setNewFilePath,
     creatingFile, splitting,
-    openBuilder, closeBuilder, handleBuilderSessionUpdate, toggleBuilderFile, uncheckBuilderFile,
+    handleBuilderSessionUpdate,
     handleSplit, handleCreateFile, handleBuilderUpload, handleImportFile,
     reloadFromYAML, reloadModel, selectSessionModel, clearSessionModel,
   };

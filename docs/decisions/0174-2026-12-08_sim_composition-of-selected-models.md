@@ -1,7 +1,7 @@
 # 0174 — Models Selected Together Run as a Composition
 
 **Date**: 2026-12-08
-**Status**: ✅ implemented, fifth part of 2.0
+**Status**: ✅ implemented, first part of 2.1
 
 ---
 
@@ -19,7 +19,7 @@ A project ran one model file. To run several models together, a scenario file th
 
 **4. One selection per project.** A click in the model library selects one model. Ctrl or Cmd with a click adds a model to the selection or takes it out; Shift with a click adds the models between the last one clicked and this one, as the library shows them. A switch in the header of the library shows a checkbox on every model. With two models or more the project opens their composition, and the library marks every member. A plugin that takes several models gets the models selected, and a plugin that asks for models selects them. A model imported into the browser session is not a file and cannot be a member.
 
-**5. The composition bar.** Under the model toolbar of Overview, Simulation and Optimization, a bar shows the members in order, dragged into another order or taken out by their cross, the member each of the three blocks comes from, the conflicts, and a button that saves the composition as a scenario file under the models directory, or downloads it on the online demo. Downloading the model downloads the composition as its scenario file. The model picker names the members.
+**5. The composition bar.** Under the model toolbar of Overview, Simulation and Optimization, a bar shows the members in order, dragged into another order or taken out by their cross, the member each of the three blocks comes from, the conflicts, and a button that saves the composition as a scenario file under the models directory, or downloads it on the online demo. Downloading the model downloads the composition as its scenario file. The model picker names the members, and lists the compositions the project opened ([ADR 0175](0175-2026-12-08_sim_model-editor-on-the-selection-and-history.md)). With two models or more selected, a button Compose in the library opens them in the model editor, where the bar saves them.
 
 **6. Settings go with the selection.** A composition is known by its set of members, so selecting the same models again finds its session; the order and the sources are kept with the project. When the selection changes, the settings edited by hand on what was open go to the new composition, unless that set has a session of its own; the plans, events, objectives and constraints that refer to a variable the new composition lacks are listed and removed after a confirmation, and an optimization result found for the old settings is dropped. Changing the member a block comes from reloads the composition, after a confirmation when its settings were edited by hand, because they are lost.
 

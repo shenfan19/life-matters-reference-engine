@@ -32,6 +32,15 @@ export async function addPage(page: Page, id: string) {
   await page.getByTestId('plugin-library').waitFor({ state: 'hidden' });
 }
 
+// A project opens on one page. This shows Overview with the model library beside it, for a test that picks models
+// and looks at another page at the same time.
+export async function libraryBeside(page: Page) {
+  await page.locator('[data-testid="center-tab-intro"]:visible').click();
+  await page.locator('[data-testid="rail-slot-library"]:visible').click({ button: 'right' });
+  await page.getByTestId('rail-beside-library').click();
+  await page.locator('[data-testid="page-beside-library"]:visible').waitFor();
+}
+
 // The model library is loaded when the workbench holds some of it and the backend is not offline. The library page
 // may not be on screen, so the workbench says how much it holds.
 export async function waitForTree(page: Page, timeout = 120_000) {

@@ -1,8 +1,8 @@
 // CompositionBar.tsx — the bar under the model toolbar while the project has a composition open (ADR 0174).
 //
-// The members in import order, dragged into another order or taken out by their cross; for the simulation settings,
-// the plans and the optimization block, the member each comes from; the conflicts between the members; and the
-// button that saves the composition as a scenario file.
+// The members in import order, dragged into another order or taken out by their cross, followed by the button that
+// saves the composition as a scenario file importing them; then, for the simulation settings, the plans and the
+// optimization block, the member each comes from; and the conflicts between the members.
 
 import { useState } from 'react';
 import { Button, Input, Modal, Select, Tooltip, message } from 'antd';
@@ -87,6 +87,10 @@ export function CompositionBar({ info, raw, onReorder, onRemove, onSource, scsMo
           </span>
         ))}
       </span>
+      <Button size="small" icon={<SaveOutlined />} data-testid="combo-save"
+        onClick={() => { if (scsMode) download(); else { setSavePath(`temp/${members.map(memberName).join('__').slice(0, 80)}.yaml`); setSaveOpen(true); } }}>
+        {t('sim.combo.save')}
+      </Button>
       <span style={{ width: 1, height: 16, background: c.border }} />
       {BLOCKS.map(sourceSelect)}
       {typeMismatch.length > 0 && (
@@ -103,11 +107,6 @@ export function CompositionBar({ info, raw, onReorder, onRemove, onSource, scsMo
           </span>
         </Tooltip>
       )}
-      <span style={{ flex: 1 }} />
-      <Button size="small" icon={<SaveOutlined />} data-testid="combo-save"
-        onClick={() => { if (scsMode) download(); else { setSavePath(`temp/${members.map(memberName).join('__').slice(0, 80)}.yaml`); setSaveOpen(true); } }}>
-        {t('sim.combo.save')}
-      </Button>
       <Modal open={saveOpen} title={t('sim.combo.save')} okText={t('sim.combo.save_ok')} cancelText={t('sim.control.cancel')}
         onOk={save} onCancel={() => setSaveOpen(false)}>
         <div style={{ marginBottom: 4, color: c.textSec }}>{t('sim.modal.new_path')}</div>

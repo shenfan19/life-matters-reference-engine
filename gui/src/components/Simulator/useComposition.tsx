@@ -19,7 +19,8 @@ import { Modal, message } from 'antd';
 import { API_BASE } from '../sim_tab/simUtils';
 import type { ModelFile, ModelSession } from '../../types';
 import {
-  compositionKey, isCompositionKey, missingRefs, dropMissingRefs, type Block, type Composition, type Sources,
+  compositionKey, isCompositionKey, missingRefs, dropMissingRefs, type Block, type Composition, type PickChain,
+  type Sources,
 } from '../../core/composition';
 
 export interface PickModifiers { add: boolean; range: boolean }
@@ -37,6 +38,9 @@ interface Params {
   sessions: React.MutableRefObject<Record<string, ModelSession>>;
   persistSession: (key: string, s: ModelSession) => void;
   reloadModel: () => void;
+  // the selection being made one model at a time; a click with Ctrl or Shift or a checkbox continues it, any other
+  // way of selecting starts a new one
+  chain: React.MutableRefObject<PickChain>;
   t: (key: string, params?: Record<string, string | number>) => string;
 }
 
@@ -45,7 +49,7 @@ const importable = (key: string) => !key.startsWith('session/');
 
 export function useComposition({
   members, setMembers, sources, setSources, compositionRef, selectedKey, setSelectedKey, loadFileContent,
-  sessions, persistSession, reloadModel, t,
+  sessions, persistSession, reloadModel, chain, t,
 }: Params) {
   const anchor = useRef<string | null>(null);
 
@@ -62,7 +66,8 @@ export function useComposition({
     });
   });
 
-  const select = useCallback(async (next: string[]) => {
+  // `withSources`, when given, are the sources to open the composition with, as the history keeps them
+  const apply = useCallback(async (next: string[], withSources?: Sources) => {
     const keys = [...new Set(next)];
     if (keys.length === 0) return;
     if (keys.length === 1) {
@@ -73,7 +78,7 @@ export function useComposition({
     }
     if (!keys.every(importable)) { message.warning(t('sim.combo.not_importable')); return; }
     const key = compositionKey(keys);
-    const kept: Sources = Object.fromEntries(Object.entries(sources).filter(([, v]) => v === '' || keys.includes(v!)));
+    const kept: Sources = Object.fromEntries(Object.entries(withSources ?? sources).filter(([, v]) => v === '' || keys.includes(v!)));
     // the settings edited by hand go with the selection, unless the new set of models has its own
     const from = selectedKey && selectedKey !== key ? sessions.current[selectedKey] : undefined;
     if (from?.userEdited && !sessions.current[key]) {
@@ -98,24 +103,35 @@ export function useComposition({
     await loadFileContent(key, { preserveTab: true });
   }, [sources, selectedKey, sessions, persistSession, compositionRef, setMembers, setSources, setSelectedKey, loadFileContent, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // a selection made at once, by a plain click, the picker, a plugin or the bar: it starts a new selection
+  const select = useCallback((next: string[], withSources?: Sources) => {
+    chain.current = { stepping: false, open: true, key: null };
+    return apply(next, withSources);
+  }, [apply, chain]);
+  // a step of a selection made one model at a time
+  const step = useCallback((next: string[]) => {
+    chain.current = { ...chain.current, stepping: true };
+    return apply(next);
+  }, [apply, chain]);
+
   // a model added to the selection, or taken out of it
   const toggle = useCallback((key: string) => {
     anchor.current = key;
-    select(selected.includes(key) ? selected.filter(k => k !== key) : [...selected, key]);
-  }, [selected, select]);
+    step(selected.includes(key) ? selected.filter(k => k !== key) : [...selected, key]);
+  }, [selected, step]);
 
   // a click in the library; `order` is the models as the library shows them, for a range
   const pick = useCallback((key: string, mods: PickModifiers, order: string[]) => {
     if (mods.range && anchor.current && order.includes(anchor.current) && order.includes(key)) {
       const [a, b] = [order.indexOf(anchor.current), order.indexOf(key)].sort((x, y) => x - y);
       const range = order.slice(a, b + 1);
-      select([...selected, ...range.filter(k => !selected.includes(k))]);
+      step([...selected, ...range.filter(k => !selected.includes(k))]);
       return;
     }
     if (mods.add) { toggle(key); return; }
     anchor.current = key;
     select([key]);
-  }, [selected, select, toggle]);
+  }, [selected, select, step, toggle]);
 
   // the members in another order: the same composition, its imports in that order
   const reorder = useCallback((next: string[]) => {
@@ -130,6 +146,8 @@ export function useComposition({
     if (!selectedKey || !isCompositionKey(selectedKey)) return;
     if (sessions.current[selectedKey]?.userEdited && !(await confirm(t('sim.combo.source_confirm'), []))) return;
     const next = { ...sources, [block]: value };
+    // choosing where a block comes from uses the selection, as editing a setting does
+    chain.current = { ...chain.current, open: false };
     compositionRef.current = { members, sources: next };
     setSources(next);
     reloadModel();

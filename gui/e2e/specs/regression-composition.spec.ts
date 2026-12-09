@@ -4,7 +4,7 @@
 // taking a member out leaves the single model.
 
 import { test, expect, type Page } from '@playwright/test';
-import { waitForTree, addPage } from './helpers';
+import { waitForTree, addPage, libraryBeside } from './helpers';
 
 const DIR = 'test_fixtures/valid';
 const A = `${DIR}/test_valid_equation_condition.yaml`;
@@ -24,6 +24,7 @@ test('Ctrl with a click makes a composition that shows its sources, runs, and co
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await waitForTree(page);
+  await libraryBeside(page);
   await openFolder(page);
 
   await page.getByTestId(`model-tree-leaf-${A}`).click();
@@ -76,6 +77,7 @@ test('Shift with a click selects a range, and the switch shows checkboxes', asyn
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await waitForTree(page);
+  await libraryBeside(page);
   await openFolder(page);
 
   await page.getByTestId(`model-tree-leaf-${R1}`).click();

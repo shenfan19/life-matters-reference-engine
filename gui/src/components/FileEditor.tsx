@@ -1,5 +1,5 @@
-// FileEditor.tsx — embedded file card editor (always used in embedded/controlled mode)
-// Left panel is in SimModelTree; this component only renders the card area.
+// FileEditor.tsx — the cards of the model editor, one for each file it is given (controlledFiles): the models the
+// project has selected (views/BuilderView.tsx).
 
 import React, { useState, useEffect, useRef } from 'react';
 import { App, Button, Tooltip } from 'antd';
@@ -59,7 +59,10 @@ interface Props {
   isDarkMode: boolean;
   c: any;
   controlledFiles?: string[];
-  onReloadTree?: () => void;
+  // told when a file has been written or deleted
+  onSaved?: (key: string) => void;
+  onDeleted?: (key: string) => void;
+  // a card with a close button gives its file up; without it the cards have none
   onUncheckedFile?: (key: string) => void;
   scsMode?: boolean;
   preloadedMetas?: Record<string, any>;
@@ -68,7 +71,7 @@ interface Props {
 }
 
 export default function FileEditor({
-  isDarkMode, c, controlledFiles, onReloadTree, onUncheckedFile,
+  isDarkMode, c, controlledFiles, onSaved, onDeleted, onUncheckedFile,
   scsMode = false, preloadedMetas, onSessionModelUpdate, autoEditKey,
 }: Props) {
   const { message } = App.useApp();
@@ -125,11 +128,15 @@ export default function FileEditor({
   // KEY FIX: checkedFiles includes session keys (not filtered through allNodes)
   const checkedFiles = (controlledFiles ?? []).filter(k => metas[k]);
 
-  function removeFile(key: string) {
+  // the card of a file taken away; closing it also gives the file up
+  function dropCard(key: string) {
     setMetas(p => { const n = { ...p }; delete n[key]; return n; });
     setDrafts(p => { const n = { ...p }; delete n[key]; return n; });
     setEditSet(p => { const s = new Set(p); s.delete(key); return s; });
     setValidateSt(p => { const n = { ...p }; delete n[key]; return n; });
+  }
+  function removeFile(key: string) {
+    dropCard(key);
     onUncheckedFile?.(key);
   }
 
@@ -169,7 +176,7 @@ export default function FileEditor({
         message.success(t('file.msg.saved'));
         setMetas(p => ({ ...p, [key]: clone(draft) }));
         cancelEdit(key);
-        onReloadTree?.();
+        onSaved?.(key);
       } else message.error(t('file.msg.save_failed') + ': ' + (d.detail || d.error || ''));
     } catch (e: any) { message.error(String(e)); }
     finally { setSavingSet(p => { const s = new Set(p); s.delete(key); return s; }); }
@@ -237,18 +244,18 @@ export default function FileEditor({
               onEdit={() => enterEdit(key)}
               onCancel={() => cancelEdit(key)}
               onSave={() => saveFile(key)}
-              onClose={() => removeFile(key)}
+              onClose={onUncheckedFile ? () => removeFile(key) : undefined}
               onPatch={fn => patchDraft(key, fn)}
               onValidate={() => handleValidate(key)}
               onAutoFix={() => handleAutoFix(key)}
               onDelete={async () => {
-                if (key.startsWith('session/')) { removeFile(key); return; }
+                if (key.startsWith('session/')) { dropCard(key); onDeleted?.(key); return; }
                 try {
                   const r = await fetch(`/api/file/${key.replace(/^models\//, '')}`, { method: 'DELETE' });
                   if (!r.ok) throw new Error(`HTTP ${r.status}`);
                   message.success(t('file.msg.deleted'));
-                  removeFile(key);
-                  onReloadTree?.();
+                  dropCard(key);
+                  onDeleted?.(key);
                 } catch (e: any) { message.error(t('file.msg.delete_failed') + ': ' + String(e)); }
               }}
               onSaveAs={() => {
@@ -277,7 +284,7 @@ interface CardProps {
   fileKey: string; meta: any; editing: boolean; draft: any;
   dirty: boolean; saving: boolean; totalCards: number;
   validateSt: { loading: boolean; valid?: boolean; errors: string[] } | null;
-  onEdit(): void; onCancel(): void; onSave(): void; onClose(): void;
+  onEdit(): void; onCancel(): void; onSave(): void; onClose?: () => void;
   onPatch(fn: (d: any) => void): void;
   onValidate(): void; onAutoFix(): void; onDelete(): void; onSaveAs(): void;
   c: any; isDarkMode: boolean;
@@ -310,7 +317,7 @@ function FileCard({ fileKey, meta, editing, draft, dirty, saving, totalCards,
   const shadow = isDarkMode ? '0 2px 12px rgba(0,0,0,0.45)' : '0 2px 10px rgba(0,0,0,0.10)';
 
   return (
-    <div style={{ width: cardW, flexShrink: 0, display: 'flex', flexDirection: 'column',
+    <div data-testid={`editor-card-${fileKey}`} style={{ width: cardW, flexShrink: 0, display: 'flex', flexDirection: 'column',
       maxHeight: '100%', borderRadius: 10, overflow: 'hidden',
       border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)'}`,
       boxShadow: shadow, background: isDarkMode ? '#1e2328' : '#fff' }}>
@@ -367,10 +374,12 @@ function FileCard({ fileKey, meta, editing, draft, dirty, saving, totalCards,
             <Btn onClick={onSaveAs} color={mute} outline>{t('file.editor.download')}</Btn>
           </>
         )}
-        <button onClick={onClose}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', color: mute, padding: '0 4px', lineHeight: 1, borderRadius: 3 }}>
-          ×
-        </button>
+        {onClose && (
+          <button onClick={onClose}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: mute, padding: '0 4px', lineHeight: 1, borderRadius: 3 }}>
+            ×
+          </button>
+        )}
       </div>
 
       {validateSt && !validateSt.loading && validateSt.valid !== undefined && (

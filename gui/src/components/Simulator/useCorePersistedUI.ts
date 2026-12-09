@@ -6,6 +6,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { DataNode, ModelFile } from '../../types';
 import { readSP, writeSP } from '../sim_tab/simUtils';
 import { routeFor } from '../../core/projectStore';
+import type { Recent } from '../../core/composition';
 
 interface Params {
   storyTree: DataNode[];
@@ -24,6 +25,11 @@ interface Params {
   members: string[];
   sources: Record<string, string>;
   pickMany: boolean;
+  // the main page: a view, and the plugin over it when one is open
+  mainTab: string;
+  mainPlugin: string | null;
+  // the models and compositions the project opened, the last first
+  history: Recent[];
   sidePage: string | null;
   sideShare: number;
   sideAt: 'left' | 'right';
@@ -33,7 +39,7 @@ interface Params {
 export function useCorePersistedUI({
   storyTree, setExpandedKeys, expandedKeys, loadFileTree, loadFileContent,
   selectedKey, sessionReadyRef, sessionEditedRef,
-  mode, openSections, sectionWeights, railPages, sidePage, sideShare, sideAt, members, sources, pickMany, projectId,
+  mode, openSections, sectionWeights, railPages, sidePage, sideShare, sideAt, members, sources, pickMany, projectId, mainTab, mainPlugin, history,
 }: Params) {
   // ── load tree on mount + restore selected model ──────────────────────────────
   useEffect(() => {
@@ -67,7 +73,7 @@ export function useCorePersistedUI({
     const current = readSP(projectId) || {};
     writeSP(projectId, {
       ...current, selectedKey, mode, openSections: [...openSections], sectionWeights, expandedKeys,
-      railPages, sidePage, sideShare, sideAt, members, sources, pickMany,
+      railPages, sidePage, sideShare, sideAt, members, sources, pickMany, mainTab, mainPlugin, history,
     });
-  }, [selectedKey, mode, openSections, sectionWeights, expandedKeys, railPages, sidePage, sideShare, sideAt, members, sources, pickMany]);
+  }, [selectedKey, mode, openSections, sectionWeights, expandedKeys, railPages, sidePage, sideShare, sideAt, members, sources, pickMany, mainTab, mainPlugin, history]);
 }

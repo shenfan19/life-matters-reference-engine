@@ -10,53 +10,55 @@ The YAML model library is outside this file's coverage; it is maintained indepen
 
 - The validator rejects an equation that writes an `input` or a `parameter` (ADR 0176): an equation writes only states, regimens set inputs, and `value` sets parameters once at load. The error names the equation, the variable and its type.
 
-## [2.0.3] - 2026-12-08
+## [2.1.0] - 2026-12-09
 
-### GUI
+Version 2 reworks the interface of the engine. The work is organised in projects, several open at once as tabs in split panes, each with its own model, settings, results and pages. Several models are selected together and run and optimized as one composition, a scenario file that imports them and is not written, with the simulation settings, the plans and the optimization taken from the member the user chooses. The versions 2.0.1 to 2.0.3 were not released on their own; their changes are part of this release.
 
-- Models selected together run as one (ADR 0174). In the model library Ctrl or Cmd with a click adds a model to the selection or takes it out, Shift with a click adds a range, and a switch in the header shows a checkbox on every model. Two models or more open as a composition, a scenario file that imports them in order and is not written. A bar under the model toolbar shows the members, dragged into another order or taken out, the member the simulation settings, the plans and the optimization each come from, the variables updated by several files, and the variables declared with different types, which stop the run. The composition saves as a scenario file, or downloads on the online demo, and opens from a link `/composition/<tab>?m=...`.
-- One selection per project: a plugin that takes several models gets the models selected, and selects them when it asks. The settings edited by hand go with the selection to a new composition, after the entries that refer to a missing variable are listed and removed.
-- The merge button of the model editor is removed; import is how models are put together.
-- The plugin library takes the focus when it opens, so Escape closes it at once.
+### GUI: projects and pages
+
+- Projects as tabs (ADR 0169). A project is one tab with its own selected model, run settings, the sessions of every model it opened with their plans and optimization results, and the curves of its last run, kept in the browser under `lm_p:<id>:sim_persist` and `lm_p:<id>:model_sessions`. The same model in two projects has two sessions. The first load moves the 1.x keys `sim_persist` and `lm_model_sessions` into a first project.
+- Tabs sit in panes. A tab is dragged to reorder it, onto another pane to move it there, or onto an edge of a pane to split that pane; the line between two panes resizes them. The layout is kept under `lm_workbench`. Every project stays mounted, so switching or moving a tab does not stop its run.
+- The tab menu renames, duplicates, saves to a `.lmproject.json` file, splits right or down, and closes a project; the tab bar creates a project and opens a project file. The project in the pane in front writes the address bar and the status bar.
+- Every view and every bundle plugin is a page of the project, called a plugin in the interface (ADR 0170, 0173). A new project has two pages on its rail, Models and Overview. The plus at the foot of the rail opens the plugin library, which lists the pages by group with a line on what each does and adds one to the rail; a right-click on a button removes it, and the last one stays. A page that a link or another plugin opens is added by itself, and the menu of the empty rail restores the default pages. The 1.x keys `lm_rail_order` and `lm_rail_hidden` are no longer read.
+- A project shows one page until the user opens a second (ADR 0173). It opens on the model library when it has no model and on the overview when it has one. A second page opens beside the main one from the right-click menu of a rail button, on the left or the right; its bar swaps the two pages, moves it to the other side or closes it, and the line between them shares the width. The main page and the page beside are kept with the project.
+- A compact display style (ADR 0171), chosen in the settings beside Standard, which stays the default: the same font, 24 px controls, 20 px tree rows and a view rail of icons, with its own font size starting at 14 px.
+
+### GUI: the model library and the model picker
+
+- The model library is a page, Models, instead of a fixed panel at the left of the project (ADR 0172). A plain click on a model while the library is the main page opens the model on its overview.
+- A star on a model marks a favorite. The favorites are listed at the top of the library and in the model picker of every project, kept for the browser under `lm_favorite_models`.
+- The model toolbar starts with a model picker: the favorites, the models and compositions the project opened, and a search of every model by title or path (ADR 0175). A composition opens again with its members in order and the sources it was last used with. A selection made one model at a time is one entry until a setting is edited, a run started or a source chosen on it; an entry the history had before is kept. Each entry has a cross that takes it out.
+
+### GUI: several models run as one
+
+- Models selected together run and optimize as one (ADR 0174). In the model library Ctrl or Cmd with a click adds a model to the selection or takes it out, Shift with a click adds a range, and a switch in the header shows a checkbox on every model. Two models or more open as a composition, a scenario file that imports them in order and is not written; its outputs are those of every member.
+- A composition bar under the model toolbar shows the members, dragged into another order or taken out, the button that saves the composition as a scenario file, or downloads it on the online demo, and the member the simulation settings, the plans and the optimization each come from, or none. It flags the variables updated by several files, and the variables declared with different types, which stop the run. A composition opens from a link `/composition/<tab>?m=...&m=...`, with its sources.
+- One selection per project: the library, the pages and a plugin that takes several models share it. The settings edited by hand go with the selection to a new composition, after the entries that refer to a variable it lacks are listed and removed.
+- With two models or more selected, the library shows a Compose button that opens them in the model editor, where the composition bar saves them as a scenario file. Copying the content of several files into one is gone: the merge button of the model editor is removed, and import is how models are put together.
+
+### GUI: the model editor
+
+- The model editor is a page like the others and shows the models selected (ADR 0175): a card for a model, a card for each member of a composition, under the model toolbar. Its own ticks in the library, the library kept beside it and the lock of the other pages are gone. New file, upload and split are on the right of its toolbar; a model created or uploaded becomes the selection. A file saved is read again for every page; a file deleted leaves the selection.
+
+### GUI: other changes
+
+- On the online demo one browser window runs at most two jobs at once across its projects, of which one optimization (ADR 0176). The run button of a project that would go past the limit is off, and its tip names the runs that hold it. The limits come from the server.
+- The start and end date fields hold a whole date at every font size.
+- Canvas charts, the simulation chart, the optimization progress chart, the Pareto chart and the Pareto regrouping chart, draw again when their size changes, so they are right after a window or pane resize and when a background tab is shown.
+- The version in the status bar and the About dialog is read from `gui/package.json` at build time, so a release sets it in one place. The 1.3.0 build had shown v1.2.0.
+- The About dialog no longer has a section on downstream applications.
+- `npx vitest run` skips `temp_*` folders.
 
 ### Backend
 
 - `POST /api/composition` builds and resolves a composition of library models with its sources and conflicts. `POST /api/simulation/start` and `POST /api/optimizer/run_yaml` take a model as data in `model`, loaded with its imports by `LoaderEngine.fetch_data`.
 - `POST /api/merge` is removed.
-
-### Plugin system
-
-- Compose shows how the models selected together are joined; its merge button and the endpoints `suggest_output` and `check_output` are removed.
-
-## [2.0.2] - 2026-12-08
-
-### GUI
-
-- A plugin library (ADR 0173). A new project has two pages on its rail, Models and Overview. The plus at the foot of the rail opens the plugin library, which lists the views that ship with the engine and the bundle plugins by group with a line on what each does, and adds one to the rail; a right-click on a button removes it, the last one stays. A page that a link or another plugin opens is added by itself. The menu of the empty rail restores the default pages.
-- The order and the hidden buttons of the rail kept before, in a project or under the 1.x keys `lm_rail_order` and `lm_rail_hidden`, are no longer read; every project starts again with the default pages.
-
-## [2.0.1] - 2026-12-08
-
-### GUI
-
-- Projects as tabs (ADR 0169). A project is one tab with its own selected model, run settings, the sessions of every model it opened with their plans and optimization results, and the curves of its last run, kept in the browser under `lm_p:<id>:sim_persist` and `lm_p:<id>:model_sessions`. The same model in two projects has two sessions. The first load moves the 1.x keys `sim_persist` and `lm_model_sessions` into a first project.
-- Tabs sit in panes. A tab is dragged to reorder it, onto another pane to move it there, or onto an edge of a pane to split that pane; the line between two panes resizes them. The layout is kept under `lm_workbench`. Every project stays mounted, so switching or moving a tab does not stop its run.
-- The tab menu renames, duplicates, saves to a `.lmproject.json` file, splits right or down, and closes a project; the tab bar creates a project and opens a project file. The project in the pane in front writes the address bar and the status bar.
-- Each project chooses its pages (ADR 0170). The order of the view rail and the buttons hidden from it belong to the project; the 1.x keys `lm_rail_order` and `lm_rail_hidden` move into the first project. A button at the foot of the rail, or a right-click on its empty part, lists every view and plugin under its group with a tick to show or hide it.
-- A second page opens beside the main one from the right-click menu of a rail button. The page beside has a bar that swaps the two pages or closes it, the line between them shares the width, and both pages work on the same project. A plugin beside the main page gets the same messages, and the model tree shows checkboxes while a plugin that asked for several models is on either page.
-- A compact display style (ADR 0171), chosen in the settings beside Standard, which stays the default. Compact keeps the font of Standard and uses 24 px controls, 20 px tree rows, a lower title bar and a view rail of icons with the label in the tip, and keeps its own font size, starting at 14 px.
-- The model library is a page, Models, instead of a fixed panel at the left of the project (ADR 0172). A project that never chose a page beside starts with Models beside the main page on the left; the page beside has a button that moves it to the other side, and while the model editor is open Models is beside it. The editor button is now labelled Model Editor.
-- A star on a model marks a favorite. The favorites are listed at the top of the library and in the model picker of every project, kept for the browser under `lm_favorite_models`.
-- The model toolbar starts with a model picker: the favorites, the models the project opened before, and a search of every model by title or path.
-- The start and end date fields hold a whole date at every font size.
-- Canvas charts, the simulation chart, the optimization progress chart, the Pareto chart and the Pareto regrouping chart, draw again when their size changes, so they are right after a window or pane resize and when a background tab is shown.
-- `npx vitest run` skips `temp_*` folders.
-- The version in the status bar and the About dialog is read from `gui/package.json` at build time, so a release sets it in one place. The 1.3.0 build had shown v1.2.0.
-- The About dialog no longer has a section on downstream applications.
+- `GET /api/config` gives `browser_jobs`, the runs one browser window may have going at once on the online demo and how many of them may be optimizations, from `LM_MAX_JOBS_PER_BROWSER`, default 2, and `LM_MAX_OPTS_PER_BROWSER`, default 1 (ADR 0176). The global caps `LM_MAX_CONCURRENT_SIMS` and `LM_MAX_CONCURRENT_OPTS` are unchanged.
 
 ### Plugin system
 
 - A bundle plugin names the group it is listed under in `ui.group`: `model`, `analysis`, `export` or a name of its own; without it the plugin is listed under Other. VE Graph, Body Map and Compose are in `model`, Uncertainty and Robust Pareto in `analysis`, Export in `export`.
+- Compose shows how the models selected together are joined; its merge button and the endpoints `suggest_output` and `check_output` are removed.
 - The game bridge export target `tp` is renamed `past`, after the game The Past Is Yet to Come: `export past`, `to_past`, the output files `<system>.past_fragment.yaml` and `<system>.past_bridge.json`, the test variable `PAST_PATH` and its default folder `game-past-yet-come`. The old name is not kept.
 - The `traveler_stay` system of the game bridge takes `food_intake` from the game. The bridge file of `lifestyle_inputs` maps it to `energy_intake`, food energy in kcal per day, so a shortage of food reaches the gut and the energy balance of the body. The conformance fixture `traveler_stay_days` writes daily food as a total.
 

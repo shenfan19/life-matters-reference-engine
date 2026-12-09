@@ -1,13 +1,14 @@
-// useBuilderState.ts — builder-mode dialogs (new-file/split/upload/import) + session model cache
+// useBuilderState.ts — the dialogs of the model editor (new file, split, upload, import) and the models of the session
 //
-// Owns: builderCheckedFiles, builderSessionMetas, builderAutoEditKey, newFileDialogOpen,
-//   newFilePath, creatingFile, splitting, sessionModels
-// Receives: builderOpen/setBuilderOpen + centerTab/prevTabRef (owned by parent, since
-//   switchCenterTab needs builderOpen before this hook can run), file-tree handles
-//   (loadFileTree/loadFileContent/setSelectedKey), session handles (clearSession/
-//   sessionReadyRef/sessionEditedRef), export-import reset handles, scsMode, t
-// Returns: builder dialog state + handlers, sessionModels, reloadFromYAML,
-//   navigateToRunning, blockIfRunning, runningModelTitle
+// Owns: builderAutoEditKey, newFileDialogOpen, newFilePath, creatingFile, splitting, sessionModels
+// Receives: centerTab/setCenterTab, showEditor (the model editor as the main page), file-tree handles
+//   (loadFileTree/loadFileContent/setSelectedKey), session handles (clearSession/sessionReadyRef/sessionEditedRef),
+//   export-import reset handles, scsMode, t
+// Returns: the dialog state and handlers, sessionModels, reloadFromYAML, navigateToRunning, blockIfRunning,
+//   runningModelTitle
+//
+// The model editor shows the models the project has selected, like every other page (ADR 0175); it has no list of
+// its own. A model created or uploaded in it becomes the selection.
 
 import { useState } from 'react';
 import type { MutableRefObject } from 'react';
@@ -21,9 +22,8 @@ interface UseBuilderStateParams {
   scsMode: boolean;
   centerTab: CenterTab;
   setCenterTab: (tab: CenterTab) => void;
-  prevTabRef: MutableRefObject<CenterTab>;
-  builderOpen: boolean;
-  setBuilderOpen: (open: boolean) => void;
+  // shows the model editor as the main page
+  showEditor: () => void;
   selectedKey: string | null;
   setSelectedKey: (key: string | null) => void;
   runningModelKey: string | null;
@@ -45,7 +45,7 @@ interface UseBuilderStateParams {
 const SESSION_KEY = 'lm_session_imports';
 
 export function useBuilderState({
-  scsMode, centerTab, setCenterTab, prevTabRef, builderOpen, setBuilderOpen,
+  scsMode, centerTab, setCenterTab, showEditor,
   selectedKey, setSelectedKey, runningModelKey, loadedModels,
   setConfirmedModel, onModelSelect, loadFileTree, loadFileContent,
   clearSession, sessionReadyRef, sessionEditedRef,
@@ -62,27 +62,14 @@ export function useBuilderState({
     try { localStorage.setItem(SESSION_KEY, JSON.stringify(models)); } catch {}
   };
 
-  const [builderCheckedFiles, setBuilderCheckedFiles] = useState<string[]>([]);
-  const [builderSessionMetas, setBuilderSessionMetas] = useState<Record<string, any>>({});
   const [builderAutoEditKey, setBuilderAutoEditKey] = useState<string | undefined>();
   const [newFileDialogOpen, setNewFileDialogOpen] = useState(false);
   const [newFilePath, setNewFilePath] = useState('');
   const [creatingFile, setCreatingFile] = useState(false);
   const [splitting, setSplitting] = useState(false);
 
-  const openBuilder = () => {
-    prevTabRef.current = centerTab === 'builder' ? 'intro' : centerTab;
-    setBuilderOpen(true);
-    setCenterTab('builder');
-  };
-
-  const closeBuilder = () => {
-    setBuilderOpen(false);
-    setBuilderCheckedFiles([]);
-    setCenterTab(prevTabRef.current);
-    loadFileTree(); // reload tree after edits
-  };
-
+  // A model of the session written by the editor: it is kept with the session models and, when it is the one selected,
+  // shown as it now is on the other pages.
   const handleBuilderSessionUpdate = (key: string, content: any) => {
     const filename = key.replace(/^session\//, '');
     const modelName = content?.metadata?.name || filename.replace(/\.ya?ml$/i, '');
@@ -95,44 +82,38 @@ export function useBuilderState({
       optimization: content.optimization, imports: content.imports,
       folder: 'session', validated: undefined, validationErrors: [],
     };
-    setBuilderSessionMetas(p => ({ ...p, [key]: content }));
-    setBuilderCheckedFiles(prev => prev.includes(key) ? prev : [...prev, key]);
-    setBuilderAutoEditKey(key);
     setSessionModels(prev => {
       const next = [model, ...prev.filter(m => m.key !== key)].slice(0, 10);
       saveSession(next);
       return next;
     });
+    return model;
+  };
+  // a model of the session made the selection, the editor open on it
+  const selectNewSessionModel = (key: string, content: any) => {
+    const model = handleBuilderSessionUpdate(key, content);
+    setSelectedKey(key);
+    setConfirmedModel(model);
+    onModelSelect(model);
+    setBuilderAutoEditKey(key);
+    showEditor();
   };
 
-  const uncheckBuilderFile = (key: string) => {
-    setBuilderCheckedFiles(prev => prev.filter(k => k !== key));
-  };
+  // the one model file selected, which the editor can split; none for a composition or a model of the session
+  const splittable = selectedKey && !selectedKey.startsWith('session/') && !selectedKey.startsWith('composition/') ? selectedKey : null;
 
-  const toggleBuilderFile = (key: string) => {
-    setBuilderCheckedFiles(prev => {
-      if (prev.includes(key)) return prev.filter(k => k !== key);
-      // For session keys, ensure content is in builderSessionMetas
-      if (key.startsWith('session/')) {
-        const sm = sessionModels.find(m => m.key === key);
-        if (sm) setBuilderSessionMetas(p => ({ ...p, [key]: sm.rawContent || sm.content }));
-      }
-      return [...prev, key];
-    });
-  };
-
-  // Split a single selected file into its component YAML files
+  // Split the selected file into its component YAML files
   // (backend /api/split, models/components/splitted_<name>/). Disabled in SCS
   // mode at the call site — the backend endpoint unconditionally 403s under
   // SCS_MODE (app_state.check_write()): split fans out into N files, so there is no
   // single model to hand back to the browser as a session model.
   const handleSplit = async () => {
-    if (builderCheckedFiles.length !== 1) return;
+    if (!splittable) return;
     setSplitting(true);
     try {
       const r = await fetch('/api/split', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ file_path: builderCheckedFiles[0] }),
+        body: JSON.stringify({ file_path: splittable }),
       });
       const d = await r.json();
       if (!d.success) { message.error(`${t('sim.msg.split_failed')}: ${d.detail || d.error || ''}`); return; }
@@ -153,9 +134,7 @@ export function useBuilderState({
         variables: {}, equations: {},
         simulation: { start_date: '', end_date: '' },
       };
-      handleBuilderSessionUpdate(key, template);
-      setBuilderAutoEditKey(key);
-      openBuilder();
+      selectNewSessionModel(key, template);
       setNewFileDialogOpen(false);
       setNewFilePath('');
       message.success(t('sim.msg.session_model_created'));
@@ -174,7 +153,13 @@ export function useBuilderState({
         message.success(t('sim.msg.file_created'));
         setNewFileDialogOpen(false);
         setNewFilePath('');
-        loadFileTree();
+        // the new file is the selection, open in the editor to be filled in
+        const key = String(d.path ?? path).replace(/^\/+/, '');
+        await loadFileTree();
+        setSelectedKey(key);
+        setBuilderAutoEditKey(key);
+        showEditor();
+        loadFileContent(key, { preserveTab: true });
       } else message.error(`${t('sim.msg.create_failed')}: ${d.detail || ''}`);
     } catch (e: any) { message.error(String(e)); }
     finally { setCreatingFile(false); }
@@ -208,10 +193,7 @@ export function useBuilderState({
       const data = await resp.json();
       if (!data.success) { message.error(data.error || t('sim.msg.upload_failed')); return; }
       const content = { ...data.raw, ...data.resolved };
-      const key = `session/${data.filename}`;
-      handleBuilderSessionUpdate(key, content);
-      setBuilderAutoEditKey(key);
-      openBuilder();
+      selectNewSessionModel(`session/${data.filename}`, content);
       message.success(t('sim.msg.uploaded_to_session', { name: data.filename }));
     } catch (err: any) { message.error(err.message || t('sim.msg.read_file_failed')); }
   };
@@ -273,18 +255,12 @@ export function useBuilderState({
     } catch (err: any) { message.error(err.message || t('sim.msg.read_file_failed')); }
   };
 
+  // a model of the session chosen in the library; the editor stays on it, any other page shows its overview
   const selectSessionModel = (model: ModelFile) => {
-    if (builderOpen) {
-      const content = model.rawContent || model.content;
-      setBuilderSessionMetas(p => ({ ...p, [model.key]: content }));
-      setBuilderCheckedFiles(prev => prev.includes(model.key) ? prev : [...prev, model.key]);
-      setBuilderAutoEditKey(model.key);
-    } else {
-      setSelectedKey(model.key);
-      setConfirmedModel(model);
-      onModelSelect(model);
-      setCenterTab('intro');
-    }
+    setSelectedKey(model.key);
+    setConfirmedModel(model);
+    onModelSelect(model);
+    if (centerTab !== 'builder') setCenterTab('intro');
   };
 
   const clearSessionModel = (key: string) => {
@@ -330,10 +306,10 @@ export function useBuilderState({
 
   return {
     sessionModels,
-    builderCheckedFiles, builderSessionMetas, builderAutoEditKey,
+    builderAutoEditKey, splittable,
     newFileDialogOpen, setNewFileDialogOpen, newFilePath, setNewFilePath,
     creatingFile, splitting,
-    openBuilder, closeBuilder, handleBuilderSessionUpdate, toggleBuilderFile, uncheckBuilderFile,
+    handleBuilderSessionUpdate,
     handleSplit, handleCreateFile, handleBuilderUpload, handleImportFile,
     reloadFromYAML, navigateToRunning, blockIfRunning, runningModelTitle,
     selectSessionModel, clearSessionModel,

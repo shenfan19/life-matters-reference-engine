@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compositionKey, isCompositionKey, missingRefs, dropMissingRefs, runModel } from './composition';
+import { compositionKey, isCompositionKey, missingRefs, dropMissingRefs, runModel, membersOfKey, withRecent, HISTORY_MAX } from './composition';
 import { buildPath, parseRoute } from './urlRoute';
 
 const A = 'fx/heater.yaml';
@@ -68,5 +68,34 @@ describe('a composition link', () => {
   it('is refused with fewer than two members, or a source that is not a member', () => {
     expect(parseRoute('/composition/sim', `?m=${A}`)).toBeNull();
     expect(parseRoute('/composition/sim', `?m=${A}&m=${B}&opt=other.yaml`)!.composition!.sources).toEqual({});
+  });
+});
+
+describe('the history of a project', () => {
+  it('puts the last first, and keeps one entry for a set of members, with the order and sources last used', () => {
+    let h = withRecent([], { members: [A], sources: {} });
+    h = withRecent(h, { members: [A, B], sources: {} });
+    h = withRecent(h, { members: [B, A], sources: { plans: '' } });
+    expect(h).toEqual([{ members: [B, A], sources: { plans: '' } }, { members: [A], sources: {} }]);
+  });
+
+  it('lets a step of a selection made one model at a time stand for the step before', () => {
+    const C = 'fx/door.yaml';
+    let h = withRecent([], { members: [A], sources: {} });
+    h = withRecent(h, { members: [A, B], sources: {} });
+    h = withRecent(h, { members: [A, B, C], sources: {} }, compositionKey([A, B]));
+    expect(h.map(r => r.members)).toEqual([[A, B, C], [A]]);
+  });
+
+  it('keeps at most so many entries', () => {
+    let h: ReturnType<typeof withRecent> = [];
+    for (let i = 0; i < HISTORY_MAX + 5; i++) h = withRecent(h, { members: [`m${i}.yaml`], sources: {} });
+    expect(h.length).toBe(HISTORY_MAX);
+    expect(h[0].members).toEqual([`m${HISTORY_MAX + 4}.yaml`]);
+  });
+
+  it('reads the members of a composition key', () => {
+    expect(membersOfKey(compositionKey([B, A]))).toEqual([A, B]);
+    expect(membersOfKey(A)).toEqual([A]);
   });
 });
