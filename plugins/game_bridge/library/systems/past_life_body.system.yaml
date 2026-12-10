@@ -1,0 +1,10 @@
+# Monthly hardship body for Past Life. Its unitless readouts use the same vocabulary and survival coefficients as the game.
+system_version: 1
+id: past_life_body
+version: 1
+purpose: A monthly Past Life body model that carries food and water shortfalls, work, pathogen exposure, injury and loss into survival burdens.
+goal: [fatigue, infection_burden, hydration_deficit, energy_deficit, injury_burden, frailty, psychological_strain, nutrient_deficit]
+include_models:
+  - games/past_life/past_life_body
+supply_from_game: [food_intake, fluid_intake, activity_load, pathogen_exposure, psychological_demand, injury_exposure]
+step_size: {value: 43800, unit: minute}

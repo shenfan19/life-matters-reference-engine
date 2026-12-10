@@ -8,6 +8,7 @@ import os
 import sys
 from pathlib import Path
 import base64
+import importlib
 import shutil
 import tempfile
 import zipfile
@@ -18,6 +19,9 @@ import yaml
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lm_pack as lp  # noqa: E402
+# The plugin manager reloads backend.py per call; reload its helper too so fixes to
+# build/deploy are effective in the already-running development engine process.
+lp = importlib.reload(lp)
 
 try:
     from paths import SCS_MODE  # the engine's settings, when the plugin runs inside it

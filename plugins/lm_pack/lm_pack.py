@@ -240,7 +240,9 @@ def run_engine(model, minutes, overrides=None):
     from src.reference_engine import ReferenceEngine
     from src.solver import get_solver
     from src.schedule_runner import precompute_sustained_divisors
-    data = json.loads(json.dumps(model))
+    # Imported YAML metadata can contain datetime.date values (for example `updated`).
+    # They are metadata strings in a flat runtime model, not JSON numbers or objects.
+    data = json.loads(json.dumps(model, default=str))
     for k, x in (overrides or {}).items():
         data['variables'][k]['value'] = x
     tmp = tempfile.mkdtemp(prefix='temp_lm_pack_parity_')
