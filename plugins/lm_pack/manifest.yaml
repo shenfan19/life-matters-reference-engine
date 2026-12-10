@@ -1,6 +1,6 @@
 id: lm_pack
 name: LM Pack
-version: '0.2.0'
+version: '0.3.0'
 description: Builds Model data packs from LM systems and selected people variants, plus the reusable Sim runtime and model-specific Opt decider. The plugin page is available in the Reference Engine's export group.
 author: LM Team
 

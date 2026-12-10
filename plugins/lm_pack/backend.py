@@ -12,6 +12,7 @@ import shutil
 import tempfile
 import zipfile
 import io
+import inspect
 import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,6 +34,28 @@ class LmPack:
             return self.ctx.models_directory
         except Exception:
             return None
+
+    @staticmethod
+    def _deploy_isolated(lm_dir, lib, config, store_dir):
+        """Deploy into a temporary tree, including when the engine cached an older plugin API."""
+        deploy = lp.deploy
+        parameters = inspect.signature(deploy).parameters
+        kwargs = {}
+        if 'config' in parameters:
+            kwargs['config'] = config
+        if 'store_dir' in parameters:
+            kwargs['store_dir'] = store_dir
+            return deploy(lm_dir, lib, True, **kwargs)
+        # Older cached lm_pack modules write to the module-level STORE. Redirect it
+        # for this call so downloads remain isolated and do not overwrite user packs.
+        old_store = getattr(lp, 'STORE', None)
+        if old_store is not None:
+            lp.STORE = store_dir
+        try:
+            return deploy(lm_dir, lib, True, **kwargs)
+        finally:
+            if old_store is not None:
+                lp.STORE = old_store
 
     @staticmethod
     def _refuse_in_scs():
@@ -155,7 +178,7 @@ class LmPack:
             tmp = tempfile.mkdtemp(prefix='temp_lm_model_pack_')
             try:
                 lm_dir = os.path.join(tmp, 'lm')
-                slots = lp.deploy(lm_dir, self._lib(), True, config=config, store_dir=os.path.join(tmp, 'store'))
+                slots = self._deploy_isolated(lm_dir, self._lib(), config, os.path.join(tmp, 'store'))
                 pack_id = slots['body']
                 archive_data = io.BytesIO()
                 with zipfile.ZipFile(archive_data, 'w', zipfile.ZIP_DEFLATED) as archive:
@@ -167,7 +190,7 @@ class LmPack:
                             archive.write(full, rel)
                     for rel in ('lm/slots.json', 'lm/deploy.yaml'):
                         archive.write(os.path.join(lm_dir, rel.removeprefix('lm/')), rel)
-                        archive.writestr('README.txt', 'Model data pack. Merge the lm/ folder into the game. It contains the flattened model, its complete declared I/O contract, and the selected People variants. Install the Sim runtime pack separately to run it.\n')
+                    archive.writestr('README.txt', 'Model data pack. Merge the lm/ folder into the game. It contains the flattened model, its complete declared I/O contract, and the selected People variants. Install the Sim runtime pack separately to run it.\n')
                 overview = self.endpoint_model_overview({'sim': sim_source})
                 return {'success': True, 'filename': 'lm-model-pack.zip', 'zip_base64': base64.b64encode(archive_data.getvalue()).decode('ascii'),
                         'pack_id': pack_id, 'slots': slots, 'people': [p.removesuffix('.yaml') for p in people],
@@ -197,7 +220,7 @@ class LmPack:
             try:
                 lm_dir = os.path.join(tmp, 'lm')
                 store = os.path.join(tmp, 'store')
-                slots = lp.deploy(lm_dir, self._lib(), True, config=config, store_dir=store)
+                slots = self._deploy_isolated(lm_dir, self._lib(), config, store)
                 chosen_slot = 'diet' if kind == 'opt' else 'body'
                 chosen_id = slots[chosen_slot]
                 buffer = io.BytesIO()
