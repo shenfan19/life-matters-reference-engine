@@ -7,6 +7,9 @@ import os
 import shutil
 import subprocess
 import sys
+import importlib.util
+import base64
+import zipfile
 
 import pytest
 import yaml
@@ -15,6 +18,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.dirname(HERE)
 sys.path.insert(0, PLUGIN)
 import lm_pack as lp  # noqa: E402
+
+BACKEND_SPEC = importlib.util.spec_from_file_location('lm_pack_backend_test', os.path.join(PLUGIN, 'backend.py'))
+lm_pack_backend = importlib.util.module_from_spec(BACKEND_SPEC)
+sys.modules[BACKEND_SPEC.name] = lm_pack_backend
+BACKEND_SPEC.loader.exec_module(lm_pack_backend)
 
 TANK = {
     'metadata': {'name': 'tank', 'version': '1', 'lm_format_version': '1.1', 'description': 'A tank filled at times and drained in proportion.'},
@@ -119,6 +127,81 @@ def test_deploy_installs_packs_slots_and_runtime(lib, tmp_path):
     assert lp.check_runtime(str(lm))
     with pytest.raises(lp.PackError):
         lp.deploy(str(lm), lib)
+
+
+def test_deploy_selected_config_can_be_repeated(lib, tmp_path):
+    lm = tmp_path / 'game' / 'lm'
+    lm.mkdir(parents=True)
+    (lm / 'adapter.yaml').write_text('needs: {}\n', encoding='utf-8')
+    config = {'slots': {'body': {'sim': 'games/demo/tank', 'people': ['games/demo/people/ada']},
+                        'plan': {'opt': 'games/demo/tank', 'for': 'games/demo/tank'}}}
+    ids1 = lp.deploy(str(lm), lib, config=config)
+    ids2 = lp.deploy(str(lm), lib, config=config)
+    assert ids1 == ids2 == {'body': 'tank@1', 'plan': 'tank_opt@1'}
+    assert yaml.safe_load((lm / 'deploy.yaml').read_text(encoding='utf-8')) == config
+    assert json.loads((lm / 'slots.json').read_text(encoding='utf-8')) == {'slots': ids2}
+
+
+def test_download_model_sim_and_opt_build_three_separate_artifacts(lib):
+    from types import SimpleNamespace
+    plugin = lm_pack_backend.LmPack(SimpleNamespace(models_directory=lib))
+    inputs = {'sim': 'games/demo/tank', 'people': ['games/demo/people/ada']}
+    overview = plugin.endpoint_model_overview({'sim': 'games/demo/tank'})
+    model = plugin.endpoint_download_model_pack(inputs)
+    sim = plugin.endpoint_download_sim({'sim': 'games/demo/tank'})
+    opt = plugin.endpoint_download_opt({'sim': 'games/demo/tank'})
+    assert model['success'] and model['slots'] == {'body': 'tank@1'}
+    assert overview['success'] and overview['counts']['inputs'] == 2 and overview['counts']['outputs'] == 2
+    assert [x['path'] for x in overview['people']] == ['games/demo/people/ada']
+    model_zip = zipfile.ZipFile(__import__('io').BytesIO(base64.b64decode(model['zip_base64'])))
+    assert 'lm/packs/tank@1/model.json' in model_zip.namelist() and 'lm/packs/tank@1/people.json' in model_zip.namelist()
+    pack = json.loads(model_zip.read('lm/packs/tank@1/pack.json'))
+    assert list(pack['outputs']) == ['shown', 'level']
+    people = json.loads(model_zip.read('lm/packs/tank@1/people.json'))
+    assert 'ada' in people
+    assert sim['success'] and sim['filename'] == 'lm-sim-runtime.zip'
+    sim_zip = zipfile.ZipFile(__import__('io').BytesIO(base64.b64decode(sim['zip_base64'])))
+    assert 'lm/runtime/sim/index.js' in sim_zip.namelist()
+    assert not any(x.startswith('lm/packs/') for x in sim_zip.namelist())
+    assert opt['success'] and opt['slots'] == {'body': 'tank@1', 'diet': 'tank_opt@1'}
+    opt_zip = zipfile.ZipFile(__import__('io').BytesIO(base64.b64decode(opt['zip_base64'])))
+    assert 'lm/packs/tank_opt@1/opt.json' in opt_zip.namelist()
+    assert 'lm/runtime/opt/index.js' in opt_zip.namelist()
+    assert not any(x.startswith('lm/packs/tank@1/') for x in opt_zip.namelist())
+
+
+def test_model_overview_supports_month_step(lib):
+    from types import SimpleNamespace
+    monthly = json.loads(json.dumps(TANK))
+    monthly['metadata']['name'] = 'monthly_tank'
+    monthly['simulation']['step_size'] = {'value': 1, 'unit': 'month'}
+    path = os.path.join(lib, 'games', 'demo', 'monthly_tank.yaml')
+    with open(path, 'w', encoding='utf-8') as f:
+        yaml.safe_dump(monthly, f, sort_keys=False)
+    plugin = lm_pack_backend.LmPack(SimpleNamespace(models_directory=lib))
+    overview = plugin.endpoint_model_overview({'sim': 'games/demo/monthly_tank'})
+    assert overview['success'] and overview['runtime_supported']
+    assert overview['step_value'] == 1 and overview['step_unit'] == 'month'
+    assert overview['step_minutes'] == 43200
+
+
+def test_plugin_is_visible_and_lists_models_and_overview():
+    manifest = yaml.safe_load(open(os.path.join(PLUGIN, 'manifest.yaml'), encoding='utf-8'))
+    assert manifest['ui']['type'] == 'bundle' and manifest['ui']['root'] == 'dist'
+    assert os.path.isfile(os.path.join(PLUGIN, 'dist', manifest['ui']['entry']))
+    lib = lp.models_dir()
+    if not os.path.isdir(os.path.join(lib, 'games', 'care')):
+        pytest.skip('Care models are not in this engine library')
+    from types import SimpleNamespace
+    plugin = lm_pack_backend.LmPack(SimpleNamespace(models_directory=lib))
+    catalog = plugin.endpoint_catalog({})
+    assert any(m['path'] == 'games/care/care_body' and m['sim'] and m['opt'] for m in catalog['models'])
+    assert not next(m for m in catalog['models'] if m['path'] == 'games/care/cond_diabetes')['sim']
+    assert not next(m for m in catalog['models'] if m['path'] == 'games/care/daily_needs')['sim']
+    overview = plugin.endpoint_model_overview({'sim': 'games/care/care_body'})
+    assert overview['success'] and overview['counts']['outputs'] > 0
+    assert any(p['path'] == 'games/care/people/paternal_grandpa' for p in overview['people'])
+    assert any(p['path'] == 'games/care/people/diabetes_advanced' for p in overview['people'])
 
 
 def test_runtime_conformance():

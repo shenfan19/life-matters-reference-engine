@@ -1,12 +1,14 @@
 # LM Pack plugin
 
-LM Pack makes the packs through which LM reaches a game, and installs them with the runtimes into the `lm` folder of the game. The packs come from LM files of the model library as they are: a game reads and writes the variables of the model by their own names.
+LM Pack builds portable packs through which LM reaches a game. The packs come from LM files of the model library as they are: a game reads and writes the variables of the model by their own names.
+
+The Reference Engine lists LM Pack in the Export plugin group. Choose one LM system and, only when needed, a few people variants. Its overview shows the complete I/O interface, imported components, equations and plans; channels come from LM `simulation.output_variables` and are not manually selected. Download the Model data pack first, then the generic Sim driver, then the optional Opt decider. The archives use relative `lm/` paths and fixed slots (`body` and `diet`). The Model pack contains `model.json`, `people.json` and its I/O contract. The Sim archive contains the reusable runtime. The Opt archive contains the opt data and runtime plus combined slot metadata. The plugin does not write into game source directories.
 
 ## What to open
 
 | Question | Open |
 |----------|------|
-| What does a game keep, and how does it get its packs | Section 1 |
+| What are the three downloaded artifacts | Section 1 |
 | What is in a pack | Section 2 |
 | How does a game step a body | Section 3, the sim contract |
 | How does a game decide what to do next | Section 4, the opt contract |
@@ -15,15 +17,16 @@ LM Pack makes the packs through which LM reaches a game, and installs them with 
 
 ## 1. The lm folder of a game
 
-A game keeps one folder, `lm/`. Two files in it are written by the game: `deploy.yaml`, which names the LM files it needs, and the adapter of the game, which maps the names of the game to variables of the model. Everything else is written by `lm_pack.py deploy` and is never edited by hand.
+A game keeps one folder, `lm/`. The adapter belongs to the game and maps the game's names to variables of the model. Merge the Model data ZIP first, then the Sim driver ZIP, then the optional Opt ZIP into the game's `lm/` folder. Preserve the game's `adapter.yaml`.
 
 ```
 lm/
-  deploy.yaml               written by the game: slots and the LM files of the library they come from
+  deploy.yaml               reproducible model and slot selection
   slots.json                slot -> pack id
-  packs/<pack id>/          the packs
-  runtime/sim/              lm-sim, the code that runs sim packs, with RUNTIME_STAMP.json
-  runtime/opt/              lm-opt, the code that runs opt packs, present when a slot holds an opt pack
+  packs/<pack id>/          Model data: model.json, people.json and pack.json
+  runtime/sim/              lm-sim, reusable code that runs model packs
+  packs/<opt pack id>/       Opt decision data, included in the Opt ZIP
+  runtime/opt/              lm-opt, reusable decision runtime, included in the Opt ZIP
 ```
 
 ```yaml
@@ -36,17 +39,17 @@ slots:
     for: games/care/care_body                    # the sim slot source it decides for
 ```
 
-The runtimes are the same code for every game and change only with the plugin. A pack is the data of one body or one decision. `deploy` installs only when every pack passes its checks, removes packs no slot names, and refuses to overwrite a runtime copy that was edited.
+The runtimes are the same code for every game and change only with the plugin. A Model pack is the data of one body and its selected people variants; an Opt pack is one decision. The plugin builds in an isolated temporary directory and returns artifacts only when their checks pass.
 
-The main model of a game, its fictional people and its rules written as equations live in the library under `models/games/<game>/`, beside the shared systems, presets and surroundings they import.
+The main model of a game lives directly in `models/games/<game>/`. The plugin looks for people variants only under that game's `people/` directory; shared implementation models belong in subdirectories such as `components/`.
 
 ## 2. Packs
 
 | File | Pack | Content |
 |------|------|---------|
 | `pack.json` | both | The face of the pack, below |
-| `model.json` | sim | The LM file with its imports merged by the loader of the engine, without the optimization block |
-| `people.json` | sim | For every person file: the values that differ from the system, its seed and its source |
+| `model.json` | Model | The LM file with its imports merged by the loader of the engine, without the optimization block |
+| `people.json` | Model | For every selected people file: the values that differ from the system and its source |
 | `opt.json` | opt | The decider, made from the optimization block |
 | `report.yaml` | both | Status, checks and sources |
 
@@ -55,7 +58,7 @@ The main model of a game, its fictional people and its rules written as equation
 | Field | Meaning |
 |-------|---------|
 | `pack_id` | `metadata.name` and the major of `metadata.version`, for example `care_body@1`; an opt pack adds `_opt` |
-| `step_minutes`, `start_date` | From `simulation.step_size` and `simulation.start_date` |
+| `step_minutes`, `start_date` | From `simulation.step_size` and `simulation.start_date`; `month` is a fixed 30 days and `year` a fixed 365 days, matching the Reference Engine |
 | `inputs` | Every variable of type `input` with its unit, its declared value and its `delivery`. The delivery is the one the regimens of the file give the input; an input no regimen names is delivered as a total (ADR 0132) |
 | `outputs` | The `simulation.output_variables` with unit, bounds and description |
 | `plans`, `people` | The ids of the plans and of the people in the pack |
@@ -67,7 +70,7 @@ The main model of a game, its fictional people and its rules written as equation
 
 `pack.json` of an opt pack carries `for_sim` and `for_signature`, the sim pack it decides for, and `opt_kind`.
 
-A person file imports the system and changes values only: initial values of states, values of parameters and `simulation.mc.seed`. A person that declares new variables or changes equations is refused; it needs a system of its own. A preset, such as an age group or the severity of a condition, has the same shape and is compiled the same way, so a game can lay several entries of `people.json` over each other to start a subject.
+A people file imports the system and changes values only: initial values of states, values of parameters and `simulation.mc.seed`. A people file that declares new variables or changes equations is refused; it needs a system of its own. Multiple people entries can be combined to start a subject.
 
 ## 3. The sim contract, version 2
 
@@ -140,6 +143,6 @@ python plugins/lm_pack/lm_pack.py build <library path> [--people <path> ...] [--
 python plugins/lm_pack/lm_pack.py check <game lm folder>
 ```
 
-The endpoints `deploy`, `build` and `check` of the plugin take the same arguments as JSON. On the online demo they refuse to write. Packs are also kept in `output/packs`.
+The GUI calls `catalog` to list root-level LM systems, then `model_overview` for the flattened I/O and component summary and the people files under `people/`. `download_model_pack` builds the selected Model data; `download_sim` returns the generic Sim runtime; `download_opt` builds the selected model's Opt data and runtime, with the selected people paths in its matching slot metadata. The GUI download flow does not write into a game checkout. CLI deploy/build packs are also kept in `output/packs`.
 
 Tests: `python -m pytest plugins/lm_pack/tests`, which runs `tests/conformance.mjs` for the two runtimes.

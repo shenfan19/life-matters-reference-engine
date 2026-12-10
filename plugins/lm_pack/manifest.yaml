@@ -1,7 +1,7 @@
 id: lm_pack
 name: LM Pack
 version: '0.2.0'
-description: Makes the packs through which LM reaches a game, and installs them with the runtimes lm-sim and lm-opt into the lm folder of the game. A sim pack is a system file of the library with its imports merged, its people compiled in; an opt pack is the optimization block of an LM file. The game asks for its packs in lm/deploy.yaml.
+description: Builds Model data packs from LM systems and selected people variants, plus the reusable Sim runtime and model-specific Opt decider. The plugin page is available in the Reference Engine's export group.
 author: LM Team
 
 backend:
@@ -9,4 +9,11 @@ backend:
   class: LmPack
 
 ui:
-  type: none
+  type: bundle
+  root: dist
+  entry: index.html
+  title: LM Pack
+  icon: FileTextOutlined
+  order: 36
+  group: export
+  model_selection: single

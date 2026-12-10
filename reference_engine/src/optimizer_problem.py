@@ -336,9 +336,11 @@ def build_problem(base_model, optimizer_override: Optional[Dict] = None,
     sim_data = base_model.simulator
     _opt_step_cfg = opt_block.get('step_size')
     if _opt_step_cfg and isinstance(_opt_step_cfg, dict):
-        _unit_to_sec = {'minute': 60.0, 'hour': 3600.0, 'day': 86400.0}
+        _unit_to_sec = {'second': 1.0, 'minute': 60.0, 'hour': 3600.0, 'day': 86400.0,
+                        'week': 604800.0, 'month': 2592000.0, 'year': 31536000.0}
+        _opt_step_unit = str(_opt_step_cfg.get('unit', 'minute')).lower().rstrip('s')
         step_size = float(_opt_step_cfg.get('value', 1)) * _unit_to_sec.get(
-            str(_opt_step_cfg.get('unit', 'minute')).lower(), 60.0)
+            _opt_step_unit, 60.0)
     else:
         step_size = float(base_model.simulator.get('step_size', 86400.0))
     sim_start_date: str = str(opt_block.get('start_date') or sim_data.get('start_date', ''))

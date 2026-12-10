@@ -38,7 +38,8 @@ PACK_CHECK = os.path.join(HERE, 'tools', 'pack_check.mjs')
 STORE = os.path.join(ROOT, 'output', 'packs')
 PACK_VERSION = 2
 STAMP = 'RUNTIME_STAMP.json'
-UNIT_MINUTES = {'second': 1 / 60, 'minute': 1, 'hour': 60, 'day': 1440, 'week': 10080}
+UNIT_MINUTES = {'second': 1 / 60, 'minute': 1, 'hour': 60, 'day': 1440, 'week': 10080,
+                'month': 43200, 'year': 525600}
 PARITY = {'relative': 1e-6, 'absolute': 1e-9}
 GRID = 3
 MAX_EVALUATIONS = 64
@@ -438,12 +439,18 @@ def check_runtime(lm_dir):
     return problems
 
 
-def deploy(lm_dir, lib=None, run_checks=True):
+def deploy(lm_dir, lib=None, run_checks=True, config=None, store_dir=None):
     """Makes every pack deploy.yaml asks for, installs them into lm/packs, writes lm/slots.json and copies the runtimes. Packs no slot
-    names any more are removed. Nothing is installed when a pack fails its checks."""
-    with open(os.path.join(lm_dir, 'deploy.yaml'), encoding='utf-8') as f:
-        order = yaml.safe_load(f) or {}
+    names any more are removed. Nothing is installed when a pack fails its checks. When config is given, it is saved as deploy.yaml
+    only after successful generation and installation, so the saved selection can be repeated later."""
+    if config is None:
+        with open(os.path.join(lm_dir, 'deploy.yaml'), encoding='utf-8') as f:
+            order = yaml.safe_load(f) or {}
+    else:
+        order = config
+        os.makedirs(lm_dir, exist_ok=True)
     slots = order.get('slots') or {}
+    store_dir = store_dir or STORE
     work = tempfile.mkdtemp(prefix='temp_lm_pack_deploy_')
     made, failed, sims = {}, [], {}
     try:
@@ -485,12 +492,15 @@ def deploy(lm_dir, lib=None, run_checks=True):
             vendor('opt', os.path.join(lm_dir, 'runtime', 'opt'))
         elif os.path.isdir(os.path.join(lm_dir, 'runtime', 'opt')):
             shutil.rmtree(os.path.join(lm_dir, 'runtime', 'opt'))
-        os.makedirs(STORE, exist_ok=True)
+        os.makedirs(store_dir, exist_ok=True)
         for folder in made.values():
-            dest = os.path.join(STORE, os.path.basename(folder))
+            dest = os.path.join(store_dir, os.path.basename(folder))
             if os.path.isdir(dest):
                 shutil.rmtree(dest)
             shutil.copytree(folder, dest)
+        if config is not None:
+            with open(os.path.join(lm_dir, 'deploy.yaml'), 'w', encoding='utf-8', newline='\n') as f:
+                f.write(yaml.safe_dump(config, allow_unicode=True, sort_keys=False))
         return ids
     finally:
         shutil.rmtree(work, ignore_errors=True)
