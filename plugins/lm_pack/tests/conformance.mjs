@@ -87,5 +87,17 @@ const make = () => new LMCore({ model, pack });
   const rule = makeOpt({ kind: 'rule', rule: 'r', params: { a: 1 } }, { rules: { r: (m, p) => ({ world: { got: p.a, t: m.t } }) } });
   check('a rule decider passes the world through', rule.decide({ v: 2, kind: 'decide', t: 9 }).world.got === 1);
 }
+{
+  const placeTimeModel = {
+    variables: { admitted: { type: 'state', value: 0 } },
+    equations: { gate: { condition: 'in_box(lonlat, [[97, 123], [18, 42]]) and 960 <= year <= 1279', dynamics: { admitted: '1' } } },
+    simulation: { start_date: '1070-01-01', lonlat: [120.2, 30.25], step_size: { value: 1, unit: 'day' }, output_variables: ['admitted'] },
+  };
+  const placeTimePack = { ...pack, pack_id: 'place-time@1', step_minutes: 1440, inputs: {}, outputs: { admitted: {} } };
+  const c = new LMCore({ model: placeTimeModel, pack: placeTimePack });
+  c.init({ v: 2, kind: 'init', subjects: [{ id: 'in_region' }, { id: 'out_region', lonlat: [0, 0] }] });
+  const r = c.step({ v: 2, kind: 'step', minutes: 1440, subjects: [{ id: 'in_region' }, { id: 'out_region' }] });
+  check('LM 1.1 year and lonlat context runs an in_box condition', r.subjects[0].outputs.admitted === 1 && r.subjects[1].outputs.admitted === 0, JSON.stringify(r.subjects.map(x => x.outputs)));
+}
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);

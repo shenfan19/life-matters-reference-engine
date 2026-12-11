@@ -24,6 +24,17 @@ function civilDays(y, m, d) {
   const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
   return era * 146097 + doe - 719468;
 }
+function civilYear(days) {
+  let z = days + 719468;
+  const era = Math.floor(z / 146097), doe = z - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  let y = yoe + era * 400;
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const m = mp + (mp < 10 ? 3 : -9);
+  y += m <= 2 ? 1 : 0;
+  return y;
+}
 function parseDate(text) {
   const m = /^(-?\d+)-(\d{1,2})-(\d{1,2})$/.exec(String(text || '').trim());
   return m ? civilDays(Number(m[1]), Number(m[2]), Number(m[3])) : null;
@@ -108,6 +119,7 @@ export class LMCore {
     if (!pack.versions || pack.versions.contract !== CONTRACT_VERSION) throw new SimError('contract', `${pack.pack_id} needs sim contract ${pack.versions && pack.versions.contract}, this runtime speaks ${CONTRACT_VERSION}`);
     this.pack = pack;
     const sim = model.simulation || {};
+    this.defaultLonlat = Array.isArray(sim.lonlat) && sim.lonlat.length >= 2 ? sim.lonlat.slice(0, 2).map(Number) : [NaN, NaN];
     const stepMinutes = Number(pack.step_minutes);
     if (!(stepMinutes > 0)) throw new SimError('config', 'pack.json requires step_minutes');
     this.stepMinutes = stepMinutes;
@@ -201,7 +213,8 @@ export class LMCore {
     const clock = s.clock || {};
     const startDay = clock.start_date ? parseDate(clock.start_date) : null;
     if (clock.start_date && startDay === null) warnings.push(`${id}: clock.start_date is not a date, the model's start date is used`);
-    return { id, values, time: 0, stepCount: 0, pendingMinutes: 0, pendingTotals: {}, plan, seed: s.seed === undefined ? null : s.seed,
+    const lonlat = Array.isArray(s.lonlat) && s.lonlat.length >= 2 ? s.lonlat.slice(0, 2).map(Number) : this.defaultLonlat.slice();
+    return { id, values, lonlat, time: 0, stepCount: 0, pendingMinutes: 0, pendingTotals: {}, plan, seed: s.seed === undefined ? null : s.seed,
       clockOffsetSec: Number(clock.minute_of_day || 0) * 60, epochDay: startDay !== null ? startDay : (this.startDay !== null ? this.startDay : civilDays(1900, 1, 1)), warned: new Set() };
   }
 
@@ -291,6 +304,8 @@ export class LMCore {
     const env = sub.values, stepSec = this.stepSec;
     const t = sub.time / this.timeUnitSec, declared = stepSec / this.timeUnitSec;
     for (const s of this.symbols) env[s] = s === 't' || s === 'time' ? t : declared;
+    env.year = civilYear(sub.epochDay + Math.floor((sub.clockOffsetSec + sub.time) / 86400));
+    env.lonlat = sub.lonlat;
     const fail = (where, e) => {
       if (!sub.warned.has(where)) { sub.warned.add(where); warnings.push(`${where}: ${e.message}`); }
     };
@@ -298,6 +313,8 @@ export class LMCore {
       if (eq.alwaysOff) continue;
       const eqStep = eq.unitSec ? stepSec / eq.unitSec : 1;
       for (const s of this.symbols) if (s !== 't' && s !== 'time') env[s] = eqStep;
+      env.year = civilYear(sub.epochDay + Math.floor((sub.clockOffsetSec + sub.time) / 86400));
+      env.lonlat = sub.lonlat;
       if (eq.cond) {
         let ok;
         try { ok = eq.cond.fn(env); } catch (err) { fail(eq.name + ' condition', err); continue; }
@@ -329,7 +346,7 @@ export class LMCore {
     for (const k of Object.keys(this.vars)) values[k] = sub.values[k];
     return { v: CONTRACT_VERSION, kind: 'snapshot', runtime_version: RUNTIME_VERSION, pack: this.pack.pack_id, signature: this.pack.signature, subject: sub.id,
       state: { values, time: sub.time, step_count: sub.stepCount, pending_minutes: sub.pendingMinutes, pending_totals: { ...sub.pendingTotals },
-        plan: sub.plan, seed: sub.seed, clock_offset_sec: sub.clockOffsetSec, epoch_day: sub.epochDay } };
+        plan: sub.plan, seed: sub.seed, clock_offset_sec: sub.clockOffsetSec, epoch_day: sub.epochDay, lonlat: sub.lonlat } };
   }
 
   /* A snapshot restores into a core of the same signature: the same inputs and outputs, so a newer pack of the same body can continue it. */
@@ -340,7 +357,7 @@ export class LMCore {
     Object.assign(values, TIME_CONSTANTS);
     for (const k of Object.keys(this.vars)) values[k] = k in st.values ? Number(st.values[k]) : this.vars[k].value;
     this.subjects.set(String(snap.subject), { id: String(snap.subject), values, time: st.time, stepCount: st.step_count, pendingMinutes: st.pending_minutes,
-      pendingTotals: { ...st.pending_totals }, plan: st.plan, seed: st.seed, clockOffsetSec: st.clock_offset_sec, epochDay: st.epoch_day, warned: new Set() });
+      pendingTotals: { ...st.pending_totals }, plan: st.plan, seed: st.seed, clockOffsetSec: st.clock_offset_sec, epochDay: st.epoch_day, lonlat: Array.isArray(st.lonlat) ? st.lonlat : this.defaultLonlat.slice(), warned: new Set() });
     return this.report(this.subjects.get(String(snap.subject)), []);
   }
 

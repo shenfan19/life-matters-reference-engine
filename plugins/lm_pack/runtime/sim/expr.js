@@ -17,11 +17,22 @@ export const FUNCS = {
   floor: Math.floor, ceil: Math.ceil, tanh: Math.tanh, sin: Math.sin, cos: Math.cos, tan: Math.tan,
   asin: Math.asin, acos: Math.acos, atan: Math.atan, atan2: Math.atan2, log10: Math.log10, log2: Math.log2,
   round: pyRound, clip: (x, lo, hi) => Math.min(hi, Math.max(lo, x)),
+  in_box: (lonlat, box) => {
+    if (!Array.isArray(lonlat) || lonlat.length < 2 || !Array.isArray(box) || box.length < 2 || !box.every(x => Array.isArray(x) && x.length >= 2)) return 0;
+    const [lon, lat] = lonlat.map(Number), [[lon0, lon1], [lat0, lat1]] = box.map(x => x.map(Number));
+    return [lon, lat, lon0, lon1, lat0, lat1].every(Number.isFinite) && lon0 <= lon && lon <= lon1 && lat0 <= lat && lat <= lat1 ? 1 : 0;
+  },
+  near: (lonlat, point, radius) => {
+    if (!Array.isArray(lonlat) || lonlat.length < 2 || !Array.isArray(point) || point.length < 2) return 0;
+    const [lon, lat] = lonlat.map(Number), [plon, plat] = point.map(Number), r = Number(radius);
+    const dlon = ((lon - plon + 180) % 360 + 360) % 360 - 180;
+    return [lon, lat, plon, plat, r].every(Number.isFinite) && Math.hypot(dlon, lat - plat) <= r ? 1 : 0;
+  },
 };
 export const CONSTANTS = { True: 1, False: 0 };
 const MATH_NAMES = { pi: Math.PI, e: Math.E };   /* used only when a model has no variable of that name */
 
-const TOKEN = /\s*(?:(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|([A-Za-z_]\w*)|(\*\*|\/\/|<=|>=|==|!=|[-+*/%(),<>]))/y;
+const TOKEN = /\s*(?:(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|([A-Za-z_]\w*)|(\*\*|\/\/|<=|>=|==|!=|[-+*/%(),<>\[\]]))/y;
 
 function tokenize(src, where) {
   const out = [];
@@ -111,6 +122,13 @@ export function compile(src, where = 'expression') {
     const t = toks[i++];
     if (!t) fail('the expression is incomplete');
     if (t.t === 'num') return () => t.v;
+    if (t.t === 'op' && t.v === '[') {
+      const items = [];
+      if (!isOp(']')) { items.push(expr()); while (isOp(',')) { i++; if (isOp(']')) break; items.push(expr()); } }
+      if (!isOp(']')) fail('missing ]');
+      i++;
+      return env => items.map(item => item(env));
+    }
     if (t.t === 'op' && t.v === '(') { const e = expr(); if (!isOp(')')) fail('missing )'); i++; return e; }
     if (t.t === 'name') {
       if (t.v in CONSTANTS && !isOp('(')) { const c = CONSTANTS[t.v]; return () => c; }

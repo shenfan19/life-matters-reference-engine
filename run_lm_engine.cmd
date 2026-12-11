@@ -1,4 +1,6 @@
 @echo off
+title LM Reference Engine - 前后台启动器
+echo [LM Reference Engine / 前后台启动器] Backend: http://127.0.0.1:18080  Frontend: http://localhost:5173
 REM 启动 LM Reference Engine 后端 + GUI 前端（dev 模式）；健康的现有服务会复用。
 REM 用途：本地试用（外部用户）、SCS 服务器上的手动/冒烟测试运行。
 REM 生产环境常驻部署仍走 systemd/服务化 + Nginx，不用本脚本常驻。
@@ -18,7 +20,7 @@ if not errorlevel 1 (
     endlocal
     exit /b 1
   )
-  start "LM Backend" /D "%ROOT%reference_engine" cmd /k python src\api_server.py
+  start "LM Reference Engine Backend - 后台 API" /D "%ROOT%reference_engine" cmd /k python src\api_server.py
 )
 
 REM Reuse an existing page; do not let Vite silently move to port 5174.
@@ -34,7 +36,7 @@ if not errorlevel 1 (
     endlocal
     exit /b 1
   )
-  start "LM Frontend" /D "%ROOT%gui" cmd /k npm run dev
+  start "LM Reference Engine Frontend - Vite UI" /D "%ROOT%gui" cmd /k npm run dev
 )
 
 echo.
