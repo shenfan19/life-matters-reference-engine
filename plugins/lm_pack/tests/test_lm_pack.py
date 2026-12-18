@@ -222,3 +222,49 @@ def test_care_body(tmp_path):
     assert all(c['result'] == 'pass' for c in head['checks'])
     opt = head_of(lp.build_opt('games/care/care_body', sim, str(tmp_path)))
     assert opt['checks'][0]['result'] == 'pass'
+
+
+POINT = {
+    'metadata': {'name': 'village_1315', 'lm_format_version': '1.0', 'surroundings': {'id': 'village_1315', 'years': [1314, 1316]}},
+    'variables': {'food_delta': {'type': 'input', 'value': 0.0, 'unit': 'yearly need'},
+                  'food_poor': {'type': 'parameter', 'value': 0.9, 'unit': 'yearly need'}},
+    'simulation': {'start_date': '1314-01-01', 'end_date': '1316-12-31', 'step_size': {'value': 1, 'unit': 'day'},
+                   'plans': [{'id': 'history', 'regimens': [{'variable': 'food_delta', 'value': -0.3, 'delivery': 'level',
+                                                             'date_range': ['1315-01-01', '1315-12-31']}]}]},
+}
+
+
+def test_deploy_writes_facts_pack_outside_the_slots(lib, tmp_path):
+    root = os.path.join(lib, 'history', 'points', 'demo')
+    os.makedirs(root)
+    with open(os.path.join(root, 'village_1315.yaml'), 'w', encoding='utf-8') as f:
+        f.write(yaml.safe_dump(POINT, sort_keys=False))
+    lm = tmp_path / 'game' / 'lm'
+    lm.mkdir(parents=True)
+    (lm / 'deploy.yaml').write_text(yaml.safe_dump({'facts': {'points': ['history/points/demo/village_1315']}}), encoding='utf-8')
+    ids = lp.deploy(str(lm), lib)
+    assert ids == {'facts': 'facts'}
+    assert json.loads((lm / 'slots.json').read_text(encoding='utf-8')) == {'slots': {}}
+    assert not (lm / 'runtime').exists()
+    head = head_of(lm / 'packs' / 'facts')
+    assert head['kind'] == 'facts' and head['status'] == 'draft'
+    assert head['entries'] == [{'id': 'village_1315', 'file': 'village_1315.yaml', 'source': 'history/points/demo/village_1315'}]
+    got = yaml.safe_load((lm / 'packs' / 'facts' / 'village_1315.yaml').read_text(encoding='utf-8'))
+    assert got['metadata']['surroundings'] == POINT['metadata']['surroundings']
+
+
+def test_cell_id():
+    assert lp.cell_id(32, 30, 150) == 'grid_e32_n30_150'
+    assert lp.cell_id(-72, -14, 1300) == 'grid_w72_s14_1300'
+
+
+def test_facts_cell_from_the_world_grid(tmp_path):
+    H, _ = lp.history_tools()
+    if not (H.GRID / 'grid.json').is_file():
+        pytest.skip('the world grid of the model library is not present')
+    folder = lp.build_facts({'cells': [[32, 30, 150, 152]]}, str(tmp_path))
+    head = head_of(folder)
+    assert head['status'] == 'draft' and head['entries'][0]['id'] == 'grid_e32_n30_150'
+    assert head['grid']['cell_size_degrees'] > 0
+    point = yaml.safe_load(open(os.path.join(folder, 'grid_e32_n30_150.yaml'), encoding='utf-8'))
+    assert point['metadata']['surroundings']['realm'] == 'grid'

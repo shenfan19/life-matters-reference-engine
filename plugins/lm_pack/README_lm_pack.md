@@ -39,6 +39,17 @@ slots:
     for: games/care/care_body                    # the sim slot source it decides for
 ```
 
+A game that needs facts of the world, points of `models/history/points` or cells of the world grid, names them under `facts` (ADR 0180):
+
+```yaml
+facts:
+  points: [history/points/england/england_1315]   # points, each written with its imports merged
+  cells:                                          # [lon, lat, from, to]: the centre of a cell of the grid and a span of years
+    - [32, 30, 150, 190]
+```
+
+`deploy` writes them into `lm/packs/facts/`: one LM point model a file, named by the point or by the cell and its first year, such as `grid_e32_n30_150.yaml`, and `pack.json` with the entries, the size of a grid cell and the sha256 of every library file used. The entry of a point carries its `anchors` and `calibration_target` from `models_bin/grid/calibration/anchors.yaml` of the library repository (ADR 0181). A cell is exported by `plugins/history/export_point.py`. The check loads every file in the engine. The facts pack is no slot and is not listed in `slots.json`; the game reads its files with its own tools.
+
 The runtimes are the same code for every game and change only with the plugin. A Model pack is the data of one body and its selected people variants; an Opt pack is one decision. The plugin builds in an isolated temporary directory and returns artifacts only when their checks pass.
 
 The main model of a game lives directly in `models/games/<game>/`. The plugin looks for people variants only under that game's `people/` directory; shared implementation models belong in subdirectories such as `components/`.

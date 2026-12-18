@@ -8,12 +8,14 @@ Everything else in the folder is written here:
     lm/packs/<pack id>/            pack.json, model.json, people.json (sim); pack.json, opt.json (opt); report.yaml
     lm/runtime/sim/                lm-sim, the code that runs sim packs, with RUNTIME_STAMP.json
     lm/runtime/opt/                lm-opt, the code that runs opt packs, copied only when a slot holds an opt pack
+    lm/packs/facts/                points of models/history/points and cells of the world grid named under facts (ADR 0180)
 
 The packs come from LM files as they are. A sim pack is a system file of the library with its imports merged by the loader of the
 engine; its inputs are the variables of type input, its outputs the simulation.output_variables. A person file that imports the system
 becomes an entry of people.json: the values it changes and its seed. An opt pack is the optimization block of an LM file: its objectives
 and constraints, and its decision regimens as a grid of values. The same file therefore drives the optimizer of the engine offline and a
-decider in a game.
+decider in a game. The facts pack holds the points and the grid cells a game names under facts, each an LM point model: a point with its
+imports merged, a cell exported from the world grid by the history plugin of the engine.
 
     python plugins/lm_pack/lm_pack.py deploy <game lm folder>          make the packs deploy.yaml asks for and install them
     python plugins/lm_pack/lm_pack.py build <library path> [--people <path> ...] [--opt] [--out <folder>]
@@ -32,6 +34,8 @@ import tempfile
 import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+HISTORY = os.path.join(os.path.dirname(HERE), 'history')
+FACTS = 'facts'
 ROOT = os.path.dirname(os.path.dirname(HERE))
 RUNTIME = os.path.join(HERE, 'runtime')
 PACK_CHECK = os.path.join(HERE, 'tools', 'pack_check.mjs')
@@ -393,6 +397,89 @@ def build_opt(rel, sim_folder, out_root=STORE, lib=None, grid=GRID, run_checks=T
 
 # ---------------------------------------------------------------- the lm folder of a game
 
+def cell_id(lon, lat, year_from):
+    """The id of a grid cell and its first year, such as grid_e32_n30_150 or grid_w72_s14_1300."""
+    return f"grid_{'e' if lon >= 0 else 'w'}{abs(lon):g}_{'n' if lat >= 0 else 's'}{abs(lat):g}_{int(year_from)}"
+
+
+def history_tools():
+    if HISTORY not in sys.path:
+        sys.path.insert(0, HISTORY)
+    import history_eval
+    import export_point
+    return history_eval, export_point
+
+
+def facts_checks(folder, entries, lib):
+    """Every file of the facts pack loads in the engine as an LM model."""
+    from src.loader_engine import LoaderEngine
+    loader = LoaderEngine(lib)
+    out = []
+    for e in entries:
+        with open(os.path.join(folder, e['file']), encoding='utf-8') as f:
+            data = yaml.safe_load(f)
+        ok = loader.fetch_data(data, e['id']) is not None
+        out.append({'name': f"loads {e['id']}", 'result': 'pass' if ok else 'fail', 'detail': 'engine loader' if ok else str(loader.last_error)})
+    return out
+
+
+def build_facts(spec, out_root=STORE, lib=None, run_checks=True):
+    """The facts pack: `points`, library paths of points, each written with its imports merged; `cells`, rows [lon, lat, from, to],
+    each the centre of a cell of the world grid and a span of years, exported by plugins/history/export_point.py."""
+    lib = lib or models_dir()
+    files, entries, sources = {}, [], []
+    # the anchors and calibration targets of the points, kept beside the grid of the library repository (ADR 0181)
+    calib_path = os.path.join(os.path.dirname(os.path.abspath(lib)), 'models_bin', 'grid', 'calibration', 'anchors.yaml')
+    calib = {}
+    if spec.get('points') and os.path.isfile(calib_path):
+        with open(calib_path, 'rb') as f:
+            raw = f.read()
+        calib = (yaml.safe_load(raw) or {}).get('points') or {}
+        sources.append({'path': 'models_bin/grid/calibration/anchors.yaml', 'sha256': sha(raw)})
+    for rel in spec.get('points') or []:
+        flat, src = flatten(rel, lib)
+        flat.pop('_sources', None)
+        name = rel.rsplit('/', 1)[-1]
+        if f'{name}.yaml' in files:
+            raise PackError([f'facts: two points are named {name}'])
+        files[f'{name}.yaml'] = yaml.safe_dump(flat, allow_unicode=True, sort_keys=False, width=1000)
+        entry = {'id': name, 'file': f'{name}.yaml', 'source': rel}
+        entry.update(calib.get(name) or {})
+        entries.append(entry)
+        sources += [x for x in src if x not in sources]
+    cells = spec.get('cells') or []
+    grid = None
+    if cells:
+        H, export_point = history_tools()
+        if os.path.realpath(str(H.LIBRARY)) != os.path.realpath(lib):
+            raise PackError([f'facts: cells are exported from the library of the engine, {H.LIBRARY}, not {lib}'])
+        with open(H.GRID / 'grid.json', encoding='utf-8') as f:
+            head = json.load(f)
+        grid = {'cell_size_degrees': head['cell_size_degrees'], 'years': head['years']}
+        for name in ('grid.json', head['cells_file']):
+            with open(H.GRID / name, 'rb') as f:
+                sources.append({'path': f'models_bin/grid/{name}', 'sha256': sha(f.read())})
+        for f in sorted(H.LAYERS.glob('*/*.yaml')):
+            if f.parent.name in ('zones', 'rules', 'regions', 'mechanisms'):
+                with open(f, 'rb') as fh:
+                    sources.append({'path': H.rel(f), 'sha256': sha(fh.read())})
+        work = tempfile.mkdtemp(prefix='temp_lm_pack_facts_')
+        try:
+            for row in cells:
+                lon, lat, y_from, y_to = row
+                cid = cell_id(lon, lat, y_from)
+                out = os.path.join(work, f'{cid}.yaml')
+                export_point.main(float(lon), float(lat), int(y_from), int(y_to), out)
+                with open(out, encoding='utf-8') as f:
+                    files[f'{cid}.yaml'] = f.read()
+                entries.append({'id': cid, 'file': f'{cid}.yaml', 'cell': [lon, lat, y_from, y_to]})
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+    head = {'pack_version': PACK_VERSION, 'pack_id': FACTS, 'kind': 'facts', 'entries': entries, 'grid': grid,
+            'sources': sources, 'built_at': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}
+    return write_pack(out_root, head, files, (lambda d: facts_checks(d, entries, lib)) if run_checks else None)
+
+
 def listing(folder):
     out = {}
     for dirpath, dirs, files in os.walk(folder):
@@ -467,6 +554,10 @@ def deploy(lm_dir, lib=None, run_checks=True, config=None, store_dir=None):
                 if sim_rel not in sims:
                     raise PackError([f'slot {slot}: its opt pack is for {sim_rel}, which no sim slot of deploy.yaml makes'])
                 made[slot] = build_opt(s['opt'], sims[sim_rel], work, lib, int(s.get('grid', GRID)), run_checks)
+        if order.get('facts'):
+            if FACTS in slots:
+                raise PackError([f'a slot may not be named {FACTS}; the name is kept for the facts pack'])
+            made[FACTS] = build_facts(order['facts'], work, lib, run_checks)
         for slot, folder in made.items():
             with open(os.path.join(folder, 'pack.json'), encoding='utf-8') as f:
                 head = json.load(f)
@@ -488,8 +579,11 @@ def deploy(lm_dir, lib=None, run_checks=True, config=None, store_dir=None):
             if old not in ids.values():
                 shutil.rmtree(os.path.join(packs_dir, old))
         with open(os.path.join(lm_dir, 'slots.json'), 'w', encoding='utf-8', newline='\n') as f:
-            f.write(to_json({'slots': ids}))
-        vendor('sim', os.path.join(lm_dir, 'runtime', 'sim'))
+            f.write(to_json({'slots': {k: v for k, v in ids.items() if k != FACTS}}))   # the facts pack is no slot of a runtime
+        if any('sim' in s for s in slots.values()):
+            vendor('sim', os.path.join(lm_dir, 'runtime', 'sim'))
+        elif os.path.isdir(os.path.join(lm_dir, 'runtime', 'sim')):
+            shutil.rmtree(os.path.join(lm_dir, 'runtime', 'sim'))
         if any('opt' in s for s in slots.values()):
             vendor('opt', os.path.join(lm_dir, 'runtime', 'opt'))
         elif os.path.isdir(os.path.join(lm_dir, 'runtime', 'opt')):

@@ -9,9 +9,16 @@ The YAML model library is outside this file's coverage; it is maintained indepen
 ### Backend
 
 - LM format 1.1 (ADR 0178): equations read `year`, the calendar year of the step, and `lonlat`, the place of the run from a `lonlat` variable or `simulation.lonlat`; `in_box` and `near` judge the place; variables may hold arrays of numbers; an equation may take its values from a table, `rows` with `key`, `fill` and `data`, inline or from a CSV file under `models_csv/`; an import that starts with `/` names a file from the root of the model library, also from a file outside it. A model that uses these runs on the reference solver.
+- A step records in `fired_equations` the equations whose condition held, in the order they ran (ADR 0180).
+- A row of a table equation may carry `evidence_level` beside `reference` and `note`; it is text, not a variable (ADR 0181).
+
+### Plugins: History
+
+- New plugin `plugins/history` (ADR 0180): the tools of the world grid, moved from `data_past/tools` of the model library, now read the layers of `models/history` through the loader of the engine and evaluate them with one step of the engine, in place of an evaluator of their own. Exported cells give the same values as before. `export_point.py` writes a cell as a point of LM format 1.1, the changes of its years in tables of equations; `collect_anchors.py` is removed, the anchors being written by hand beside the grid (ADR 0181).
 
 ### Plugins: LM Pack
 
+- `facts` in `lm/deploy.yaml` (ADR 0180): `deploy` writes the points of `models/history/points` and the cells of the world grid a game names into the facts pack `lm/packs/facts`, each an LM point model, checked by loading it in the engine. A point carries its anchors and calibration target from the calibration of the grid (ADR 0181). The facts pack is no slot of `slots.json`. The Sim runtime is copied only when a slot holds a sim pack.
 - LM Pack 0.3.0: the bundle page downloads Model, generic Sim runtime and model-matched Opt archives; API failures now reach the status area. Model and Opt exports deploy into isolated temporary trees and tolerate a previously cached `deploy` function without the `store_dir` parameter.
 - New plugin `lm_pack` (ADR 0179). It makes the packs a game runs from LM files of the library as they are. A sim pack is a system file with its imports merged by the loader of the engine. Its inputs are the variables of type `input`, delivered as their regimens say, and its outputs are `simulation.output_variables`. The person files of the game are compiled into `people.json` as the values they change and their seed. An opt pack is the optimization block of an LM file as a rollout decider, with the same objectives and constraints the optimizer of the engine searches.
 - `lm_pack.py deploy <game>/lm` reads `deploy.yaml` of the game. It makes every pack, checks it against the engine within a relative 1e-6 for the system and for each person, and checks that the decider decides without changing the body. It then installs the packs into `packs/`, writes `slots.json` and copies the runtimes lm-sim and lm-opt 0.2.0 with their stamps. `build` and `check` make a pack alone and verify the runtime copies of a game. The same functions are endpoints of the plugin.

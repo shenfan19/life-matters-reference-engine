@@ -15,7 +15,7 @@ TIME_PLACE_SYMS = frozenset({'year', 'lonlat'})
 # Functions of 1.1 available to every expression.
 TIME_PLACE_FUNCS = frozenset({'in_box', 'near', 'rows_lookup'})
 # Columns of a table equation that are not variables.
-ROW_TEXT_COLUMNS = ('reference', 'note')
+ROW_TEXT_COLUMNS = ('reference', 'note', 'evidence_level')   # text of a row, not a variable (ADR 0181)
 FILLS = ('none', 'hold', 'linear')
 
 _NOWHERE = (float('nan'), float('nan'))

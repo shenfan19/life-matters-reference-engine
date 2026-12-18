@@ -160,6 +160,9 @@ class Simulation:
                 return v.value
             return step_sym_vals.get(name, 0.0)
 
+        # The equations whose condition held in this step, in the order they ran, for tools that report which layer
+        # set a value (ADR 0180)
+        self.fired_equations = []
         for eq_name, equation in self._sorted_equations:
             try:
                 cache = self._equation_cache[eq_name]
@@ -197,6 +200,7 @@ class Simulation:
 
                 if not condition:
                     continue
+                self.fired_equations.append(eq_name)
 
                 # ── Process dynamics ─────────────────────────────────────────
                 for var_name, (fn, params, raw_expr) in cache['dyn'].items():

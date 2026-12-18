@@ -60,7 +60,7 @@ def test_year_place_and_tables(tmp_path):
     assert float(y[1851]['epidemic_level']) == pytest.approx(0.4)
 
 
-def test_layers_of_data_past(tmp_path):
+def test_history_layers(tmp_path):
     engine = ReferenceEngine(models_directory=str(ROOT / 'models'))
     assert engine.load_models(['test_fixtures/valid/test_valid_lm11_layers']), engine.loader.last_error
     out = tmp_path / 'layers.csv'
