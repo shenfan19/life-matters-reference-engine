@@ -8,6 +8,7 @@ The YAML model library is outside this file's coverage; it is maintained indepen
 
 ### Backend
 
+- Extra model libraries (ADR 0183): `LM_MODELS_EXTRA` mounts `name=path` entries beside the primary library as top-level folders of the model tree. The loader, the GUI file endpoints, the optimizer export, the scenario converter and the CLI resolve `<name>/...` paths into them. A rooted import in an extra library looks in its own library and then in the primary one, and a file of the primary library cannot import from an extra one. `paths.py` reads the untracked `.env.local` before `.env`, and the CLI reads the primary library from `paths.py` like the GUI backend.
 - LM format 1.1 (ADR 0178): equations read `year`, the calendar year of the step, and `lonlat`, the place of the run from a `lonlat` variable or `simulation.lonlat`; `in_box` and `near` judge the place; variables may hold arrays of numbers; an equation may take its values from a table, `rows` with `key`, `fill` and `data`, inline or from a CSV file under `models_csv/`; an import that starts with `/` names a file from the root of the model library, also from a file outside it. A model that uses these runs on the reference solver.
 - A step records in `fired_equations` the equations whose condition held, in the order they ran (ADR 0180).
 - A row of a table equation may carry `evidence_level` beside `reference` and `note`; it is text, not a variable (ADR 0181).

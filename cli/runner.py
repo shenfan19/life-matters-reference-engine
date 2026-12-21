@@ -20,20 +20,20 @@ def _bootstrap(project_root: Path) -> None:
 
 
 def _make_engine(project_root: Path):
+    """The engine over the libraries reference_engine/src/paths.py names: the primary one (LM_MODELS_PATH) and the
+    extra ones (LM_MODELS_EXTRA, ADR 0183), the same as the GUI backend."""
     from reference_engine.src.reference_engine import ReferenceEngine
-    models_dir = project_root / 'models'
-    return ReferenceEngine(models_directory=str(models_dir))
+    from reference_engine.src import paths
+    return ReferenceEngine(models_directory=str(paths.MODELS_DIR), extra_libraries=paths.EXTRA_LIBRARIES)
 
 
 def _model_name(model_path: Path, project_root: Path) -> str:
-    """Return path relative to models/, without extension (for engine load)."""
-    models_dir = project_root / 'models'
-    try:
-        rel = model_path.with_suffix('').relative_to(models_dir)
-        return str(rel).replace('\\', '/')
-    except ValueError:
-        # Outside models/ – pass absolute path (loader supports it)
-        return str(model_path)
+    """Return the library path of the model without extension (for engine load), e.g. papers/x or draft/plans/x."""
+    from reference_engine.src import paths
+    from reference_engine.src.libraries import key_of
+    key = key_of(str(model_path.with_suffix('')), str(paths.MODELS_DIR), paths.EXTRA_LIBRARIES)
+    # Outside every library – pass absolute path (loader supports it)
+    return key if key else str(model_path)
 
 
 def model_declares_step(model_path: Path, step: str) -> bool:

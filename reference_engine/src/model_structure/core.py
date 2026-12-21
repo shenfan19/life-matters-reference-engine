@@ -14,7 +14,7 @@ import yaml
 logger = logging.getLogger(__name__)
 
 class ModelStructure(Loader, Validator, Simulation):
-    def __init__(self, models_directory: str = "models"):
+    def __init__(self, models_directory: str = "models", extra_libraries=()):
         # Initialize metadata
         self.metadata = None
         # Initialize the variables dict
@@ -45,6 +45,8 @@ class ModelStructure(Loader, Validator, Simulation):
         # Tracks visited models, to guard against circular dependencies
         self.visited: Set[str] = set()
         self.models_directory = models_directory
+        # Extra model libraries mounted beside models_directory (ADR 0183), a tuple of libraries.ExtraLibrary
+        self.extra_libraries = tuple(extra_libraries)
         # The current filename (no extension), set by loader.py
         self.current_filename: str = None
     def _initialize_asteval(self):

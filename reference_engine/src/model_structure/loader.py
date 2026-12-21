@@ -7,6 +7,7 @@ from typing import Dict, Set, Any, List
 from asteval import Interpreter
 import os
 from .place_time import register_table, rows_dynamics
+from ..libraries import import_roots, key_of, owning_root, split_key
 import logging
 
 logger = logging.getLogger(__name__)
@@ -20,6 +21,9 @@ class Loader:
 
     def _source_label(self, file_path: str) -> str:
         models_root = self.models_directory if hasattr(self, 'models_directory') else None
+        key = key_of(file_path, models_root, getattr(self, 'extra_libraries', ())) if models_root else None
+        if key:
+            return key.rsplit('.', 1)[0] if key.lower().endswith(('.yaml', '.yml')) else key
         try:
             if models_root:
                 rel = os.path.relpath(file_path, models_root).replace(os.sep, '/')
@@ -98,39 +102,55 @@ class Loader:
             'optimization': {},
             'imports': [],
         }
-        # Determine the models root directory (used to resolve the new import-path format)
-        # If the file is outside the configured models_directory, infer the root from the file's own path, so a cross-repository import doesn't fail
+        # Determine the library roots a rooted import is looked up in (ADR 0183): the library holding this file, then
+        # the primary library when that is another one. A file of the primary library looks in the primary library only.
+        # A file outside every library infers its root from its own path, so a cross-repository import doesn't fail.
         configured_dir = self.models_directory if hasattr(self, 'models_directory') else None
-        models_root = None
-        if configured_dir:
-            configured_real = os.path.realpath(configured_dir)
-            file_real = os.path.realpath(file_path)
-            if file_real.startswith(configured_real + os.sep) or file_real == configured_real:
-                models_root = configured_dir
-        if not models_root:
-            # Try to infer the models root directory from the file's own path
+        extras = getattr(self, 'extra_libraries', ())
+        roots = import_roots(file_path, configured_dir, extras)
+        if not roots:
             # Assumes the file is under models/, models/components/, or models/stories/
             path_parts = os.path.normpath(file_path).split(os.sep)
             if 'models' in path_parts:
                 models_idx = path_parts.index('models')
-                models_root = os.sep.join(path_parts[:models_idx + 1])
+                roots = [os.sep.join(path_parts[:models_idx + 1])]
+        models_root = roots[0] if roots else None
+        # A path that starts with the name of an extra library names a file of that library. A file of an extra
+        # library may write it, and so may a model given as data (a composition the GUI builds, ADR 0174); a file of
+        # the primary library or outside every library may not, so the primary library never depends on an extra one.
+        own_root = owning_root(file_path, configured_dir, extras)
+        may_name_extras = (file_path == getattr(self, '_data_file_path', None)
+                           or (own_root is not None and own_root != configured_dir))
+
+        def pick(rel_path, search_roots):
+            """The first existing file of rel_path in search_roots, else the first candidate, with its root."""
+            lib, rest = split_key(rel_path, extras) if extras else (None, rel_path)
+            if lib:
+                if not may_name_extras:
+                    raise ValueError(f"Imported model {rel_path} is in the extra library {lib.name}; "
+                                     "a model of the primary library cannot import from an extra library")
+                rel_path, search_roots = rest, [lib.root]
+            first = None
+            for root in search_roots:
+                candidates = self._yaml_path_candidates(os.path.join(root, rel_path.replace('/', os.sep)))
+                hit = next((c for c in candidates if os.path.exists(c)), None)
+                if hit:
+                    return hit, root
+                if first is None:
+                    first = (candidates[0], root)
+            return first
 
         for imp_name in imports:
             imp_path = None
+            imp_root = None
             imp_name = str(imp_name)
             imp_name_normalized = imp_name.replace('\\', '/')
 
             # LM format 1.1 (ADR 0178): a path that starts with / names a file of the model library from its root,
             # also from a file outside the library, such as the lm/ folder of a game repository.
-            library_root = models_root or configured_dir
-            if imp_name_normalized.startswith('/') and not imp_name_normalized.startswith('//') and library_root:
-                imp_name_normalized = imp_name_normalized.lstrip('/')
-                imp_base_path = os.path.join(library_root, imp_name_normalized.replace('/', os.sep))
-                imp_candidates = self._yaml_path_candidates(imp_base_path)
-                imp_path = next((candidate for candidate in imp_candidates if os.path.exists(candidate)), imp_candidates[0])
-                root_real = os.path.realpath(library_root)
-                if not os.path.realpath(imp_path).startswith(root_real + os.sep):
-                    raise ValueError(f"Imported model {imp_name} is outside the models directory. Resolved path: {imp_path}")
+            slash_roots = roots or ([configured_dir] if configured_dir else [])
+            if imp_name_normalized.startswith('/') and not imp_name_normalized.startswith('//') and slash_roots:
+                imp_path, imp_root = pick(imp_name_normalized.lstrip('/'), slash_roots)
 
             # Rooted model path: relative to the models/ directory.
             # Accept both "papers/foo" and legacy "models/papers/foo".
@@ -140,8 +160,6 @@ class Loader:
                     "Use a models-root-relative path (e.g. papers/paper2/foo) or a relative path (./foo, ../foo)."
                 )
 
-            if imp_path is not None:
-                pass   # resolved above from the library root
             elif imp_name_normalized.startswith('.'):
                 imp_base_path = os.path.normpath(os.path.join(current_dir, imp_name_normalized.replace('/', os.sep)))
                 imp_candidates = self._yaml_path_candidates(imp_base_path)
@@ -150,9 +168,7 @@ class Loader:
             elif models_root and '/' in imp_name_normalized:
                 if imp_name_normalized.startswith('models/'):
                     imp_name_normalized = imp_name_normalized[len('models/'):]
-                imp_base_path = os.path.join(models_root, imp_name_normalized.replace('/', os.sep))
-                imp_candidates = self._yaml_path_candidates(imp_base_path)
-                imp_path = next((candidate for candidate in imp_candidates if os.path.exists(candidate)), imp_candidates[0])
+                imp_path, imp_root = pick(imp_name_normalized, roots)
 
             else:
                 raise ValueError(
@@ -160,10 +176,15 @@ class Loader:
                     "Write it as a models-root-relative path (e.g. papers/paper2/foo) or a relative path (./foo, ../foo)."
                 )
 
-            if imp_path and models_root:
-                root_real = os.path.realpath(models_root)
+            allowed_roots = [imp_root] if imp_root else roots
+            if imp_path and allowed_roots:
                 imp_real = os.path.realpath(imp_path)
-                if not imp_real.startswith(root_real + os.sep) and imp_real != root_real:
+                inside = False
+                for root in allowed_roots:
+                    root_real = os.path.realpath(root)
+                    if imp_real.startswith(root_real + os.sep) or imp_real == root_real:
+                        inside = True
+                if not inside:
                     raise ValueError(f"Imported model {imp_name} is outside the models directory. Resolved path: {imp_path}")
 
             if not imp_path or not os.path.exists(imp_path):
@@ -596,6 +617,7 @@ class Loader:
         self.current_filename = module_name
         self.visited.clear()
         file_path = os.path.join(self.models_directory, f"{module_name}.yaml")
+        self._data_file_path = file_path
         self.visited.add(file_path)
         merged = self._merge_model_data(data, file_path, (file_path,))
         self._apply_model_data(merged, module_name, clear_existing=True)

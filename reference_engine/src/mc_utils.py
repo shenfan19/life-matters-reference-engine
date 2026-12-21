@@ -148,7 +148,8 @@ def clone_model(base):
     from .model_structure import ModelStructure
     from .model_structure.base import Variable
 
-    fresh = ModelStructure(models_directory=base.models_directory)
+    fresh = ModelStructure(models_directory=base.models_directory,
+                           extra_libraries=getattr(base, 'extra_libraries', ()))
 
     # Read-only metadata — shared references are safe
     fresh.metadata         = base.metadata

@@ -16,6 +16,7 @@ import logging
 from typing import Dict, Any, List, Optional, Set
 from .model_structure import ModelStructure, ModelMetadata
 from .yaml_io import safe_load
+from .libraries import split_key, resolve_key, all_roots
 
 # Set up the logger, used to output info and errors while the program runs.
 logger = logging.getLogger(__name__)
@@ -25,12 +26,14 @@ class LoaderEngine:
     The model-loading engine, responsible for finding, loading, merging, and splitting model files.
     It manages the model cache and handles import relationships between models.
     """
-    def __init__(self, models_directory: str = "models"):
+    def __init__(self, models_directory: str = "models", extra_libraries=()):
         """
         Initializes a LoaderEngine instance.
-        :param models_directory: the root directory holding model files.
+        :param models_directory: the root directory holding model files, the primary library.
+        :param extra_libraries: extra libraries mounted beside it by name (ADR 0183), libraries.ExtraLibrary items.
         """
         self.models_directory = models_directory
+        self.extra_libraries = tuple(extra_libraries)
         # The model cache, storing already-loaded models to avoid reloading.
         self.models_cache: Dict[tuple, ModelStructure] = {}
         # The detailed reason for a fetch() failure (the raw message raised by the Loader/Validator), for the caller to display.
@@ -50,8 +53,16 @@ class LoaderEngine:
                 return os.path.abspath(file_path)
             return None
 
-        # Determine the base directory
+        # Determine the base directory: a path that starts with the name of an extra library is looked up in it
+        # (ADR 0183), given either in model_name or in folder
         base_dir = self.models_directory
+        folder_lib = split_key(folder, self.extra_libraries)[0] if folder and self.extra_libraries else None
+        if folder_lib:
+            base_dir, folder = folder_lib.root, split_key(folder, self.extra_libraries)[1] or None
+        elif self.extra_libraries and ('/' in model_name or os.sep in model_name):
+            lib, rest = split_key(model_name, self.extra_libraries)
+            if lib:
+                base_dir, model_name = lib.root, rest
 
         if '/' in model_name or os.sep in model_name:
             # Normalize the path separator
@@ -93,13 +104,16 @@ class LoaderEngine:
                 if os.path.isfile(file_path):
                     return os.path.abspath(file_path)
 
-        # Search the new structure: the models/, scenarios/, and stories/ directories
+        # Search the new structure: the models/, scenarios/, and stories/ directories; the extra libraries after the
+        # primary one, so a bare name of the primary library keeps its meaning
         search_paths = [
             base_dir,  # the root directory (backward compatible)
             os.path.join(base_dir, 'models'),
             os.path.join(base_dir, 'scenarios'),
             os.path.join(base_dir, 'stories'),
         ]
+        if base_dir == self.models_directory:
+            search_paths += [lib.root for lib in self.extra_libraries]
 
         for search_root in search_paths:
             if not os.path.exists(search_root):
@@ -132,15 +146,18 @@ class LoaderEngine:
         # When no folder is given, recursively collect every subdirectory under the whole models directory
         if not folders:
             folders = [None]
-            for root, dirs, _ in os.walk(base_dir):
-                dirs[:] = [d for d in dirs if d not in _skip]
-                for d in dirs:
-                    rel = os.path.relpath(os.path.join(root, d), base_dir).replace('\\', '/')
-                    folders.append(rel)
+            for prefix, lib_root in all_roots(base_dir, self.extra_libraries):
+                if prefix:
+                    folders.append(prefix)
+                for root, dirs, _ in os.walk(lib_root):
+                    dirs[:] = [d for d in dirs if d not in _skip]
+                    for d in dirs:
+                        rel = os.path.relpath(os.path.join(root, d), lib_root).replace('\\', '/')
+                        folders.append(f"{prefix}/{rel}" if prefix else rel)
 
         # Iterate over each folder
         for folder in folders:
-            search_dir = os.path.join(base_dir, folder) if folder else base_dir
+            search_dir = resolve_key(folder, base_dir, self.extra_libraries) if folder else base_dir
 
             if not os.path.exists(search_dir):
                 logger.error(f"Fail to find folder {search_dir}")
@@ -156,7 +173,7 @@ class LoaderEngine:
                         # Try loading the model to get its metadata (using the new find_model_file)
                         file_path = self.find_model_file(model_name, folder)
                         if file_path:
-                            model = ModelStructure()  # create a temporary ModelStructure to load into
+                            model = ModelStructure(self.models_directory, self.extra_libraries)  # a temporary ModelStructure to load into
                             model.load_model(file_path, model_name)
                             models[model_name] = {
                                 "name": model.metadata.name,
@@ -235,7 +252,7 @@ class LoaderEngine:
             return entry[0]
 
         try:
-            model = ModelStructure(self.models_directory)
+            model = ModelStructure(self.models_directory, self.extra_libraries)
             # Load the primary model (imports are handled automatically).
             model.load_model(file_path, model_name)
 
@@ -263,7 +280,7 @@ class LoaderEngine:
         file_path = self.find_model_file(model_name, folder)
         if not file_path:
             raise FileNotFoundError(f"Model {model_name} was not found in {self.models_directory}")
-        return ModelStructure(self.models_directory)._load_model_data(file_path, model_name)
+        return ModelStructure(self.models_directory, self.extra_libraries)._load_model_data(file_path, model_name)
 
     def fetch_data(self, data: Dict[str, Any], model_name: str, validate: bool = True) -> Optional[ModelStructure]:
         """
@@ -273,7 +290,7 @@ class LoaderEngine:
         """
         self.last_error = None
         try:
-            model = ModelStructure(self.models_directory)
+            model = ModelStructure(self.models_directory, self.extra_libraries)
             model.load_model_data(data, model_name)
             if validate:
                 model.validate_model()
@@ -305,7 +322,7 @@ class LoaderEngine:
                     "equations": 0
                 }
 
-            merged_model = ModelStructure(self.models_directory)
+            merged_model = ModelStructure(self.models_directory, self.extra_libraries)
             merged_model.visited.clear()  # clear the visited record
             output_model_name = merged_name
             first_item_processed = False
@@ -440,7 +457,7 @@ class LoaderEngine:
         :return: a dict with the split result.
         """
         try:
-            model = ModelStructure(models_directory=self.models_directory)
+            model = ModelStructure(models_directory=self.models_directory, extra_libraries=self.extra_libraries)
 
             if folder:
                 # Handle --folder: load every file in the folder, rooted at the same-named file

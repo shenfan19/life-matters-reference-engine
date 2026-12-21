@@ -14,6 +14,8 @@ release/
 
 # Environment files
 # .env
+# the machine's own settings, read before .env (reference_engine/src/paths.py)
+.env.local
 .venv/
 venv/
 

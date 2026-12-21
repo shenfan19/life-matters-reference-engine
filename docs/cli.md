@@ -60,11 +60,13 @@ and the CLI (this document) share the same logic, rather than each maintaining i
 | Environment variable | Default | Description |
 |---------|--------|------|
 | `LM_MODELS_PATH` | `<project root>/models` | The model-library root |
+| `LM_MODELS_EXTRA` | none | Extra model libraries, `name=path` entries separated by `;`, each a top-level folder `<name>/` of the model tree; a model path such as `draft/plans/x` names a file of the extra library `draft`, see [ADR 0183](decisions/0183-2026-12-20_sim_extra-model-libraries.md) |
 | `LM_OUTPUT_PATH` | `<project root>/output` | The CLI output root (the GUI does not write to disk for now, see "Relationship with the GUI") |
 | `SCS_MODE` | `false` | The write-protection switch for a cloud multi-user deployment, see [ADR 0078](decisions/0078-2026-05-18_project_scs-mode-design.md) |
 
-Copy `.env.example` in the project root to `.env` and edit it (`.env` is already in `.gitignore`, so it won't be committed);
-when not set, the defaults in the table above are used, and local development usually needs no `.env` at all.
+The values are read from `.env.local` in the project root, then from `.env`, then from the environment; `.env.example` lists them.
+`.env.local` is not tracked, so settings of one machine, such as the paths of its extra libraries, go there; `.env` is tracked.
+When not set, the defaults in the table above are used.
 
 ---
 

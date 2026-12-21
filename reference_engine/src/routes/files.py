@@ -64,9 +64,9 @@ _FILE_TEMPLATES = {
 }
 
 
-def _simple_yaml_validate(file_path, models_root):
+def _simple_yaml_validate(file_path):
     """Semantic validation of a model YAML file."""
-    target = models_root / file_path.lstrip('/')
+    target = app_state.library_path(file_path)
     if not target.exists():
         return False, [f'File does not exist: {file_path}']
     try:
@@ -212,7 +212,7 @@ def _file_metadata(item_path: str, entry=None) -> dict:
 MAX_SUBFOLDERS_READ = 200
 
 
-def _build_file_tree(models_dir: str) -> list:
+def _build_file_tree(models_dir: str, extra_libraries=()) -> list:
     def build_tree(directory, base_path=''):
         items = []
         try:
@@ -237,7 +237,11 @@ def _build_file_tree(models_dir: str) -> list:
         return items
 
     _load_meta_cache()
-    tree = [{'title': 'models', 'key': 'models', 'type': 'folder', 'children': build_tree(models_dir)}]
+    # an extra library is a top-level folder of the tree under its mount name (ADR 0183)
+    children = build_tree(models_dir)
+    for lib in extra_libraries:
+        children.append({'title': lib.name, 'key': lib.name, 'type': 'folder', 'children': build_tree(lib.root, lib.name)})
+    tree = [{'title': 'models', 'key': 'models', 'type': 'folder', 'children': children}]
     if _META_CACHE_DIRTY:
         _save_meta_cache()
         _META_CACHE_DIRTY.clear()
@@ -247,7 +251,7 @@ def _build_file_tree(models_dir: str) -> list:
 @router.get("/api/files")
 async def list_files():
     try:
-        tree = await run_in_threadpool(_build_file_tree, str(app_state.MODELS_DIR))
+        tree = await run_in_threadpool(_build_file_tree, str(app_state.MODELS_DIR), app_state.EXTRA_LIBRARIES)
         return {'success': True, 'data': tree}
     except Exception as e:
         return {'success': False, 'error': str(e)}
@@ -258,11 +262,9 @@ async def list_files():
 @router.get("/api/file/{file_path:path}")
 async def get_file_content(file_path: str):
     try:
-        yaml_file = app_state.MODELS_DIR / file_path.lstrip('/')
+        yaml_file = app_state.library_path(file_path)
         if not yaml_file.suffix:
             yaml_file = yaml_file.with_suffix('.yaml')
-        if not str(yaml_file.resolve()).startswith(str((app_state.MODELS_DIR).resolve())):
-            raise HTTPException(status_code=400, detail="Path outside models/")
         if not yaml_file.exists():
             raise HTTPException(status_code=404, detail=f"File not found: {file_path}")
         with open(yaml_file, 'r', encoding='utf-8') as f:
@@ -277,9 +279,7 @@ async def get_file_content(file_path: str):
 @router.get("/api/file-raw/{file_path:path}")
 async def get_file_raw(file_path: str):
     try:
-        target = app_state.MODELS_DIR / file_path.lstrip('/')
-        if not str(target.resolve()).startswith(str((app_state.MODELS_DIR).resolve())):
-            raise HTTPException(status_code=400, detail="Path outside models/")
+        target = app_state.library_path(file_path)
         if not target.exists():
             raise HTTPException(status_code=404, detail="File not found")
         return {'success': True, 'text': target.read_text(encoding='utf-8')}
@@ -295,9 +295,7 @@ async def get_file_raw(file_path: str):
 async def save_file_raw(file_path: str, payload: dict):
     app_state.check_write()
     try:
-        target = app_state.MODELS_DIR / file_path.lstrip('/')
-        if not str(target.resolve()).startswith(str((app_state.MODELS_DIR).resolve())):
-            raise HTTPException(status_code=400, detail="Path outside models/")
+        target = app_state.library_path(file_path)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(payload.get('text', ''), encoding='utf-8')
         if app_state.loader_engine:
@@ -312,7 +310,7 @@ async def save_file_raw(file_path: str, payload: dict):
 @router.post("/api/file-structured/{file_path:path}")
 async def save_file_structured(file_path: str, payload: dict):
     app_state.check_write()
-    target = app_state.MODELS_DIR / file_path.lstrip('/')
+    target = app_state.library_path(file_path)
     target.parent.mkdir(parents=True, exist_ok=True)
     text = yaml.dump(payload.get('data', {}), allow_unicode=True, default_flow_style=False,
                      sort_keys=False, indent=2)
@@ -326,16 +324,14 @@ async def save_file_structured(file_path: str, payload: dict):
 async def save_file_endpoint(request: SaveFileRequest):
     app_state.check_write()
     try:
-        target = app_state.MODELS_DIR / request.path.lstrip('/')
-        if not str(target.resolve()).startswith(str((app_state.MODELS_DIR).resolve())):
-            raise HTTPException(status_code=400, detail="Path must be inside models directory")
+        target = app_state.library_path(request.path)
         target.parent.mkdir(parents=True, exist_ok=True)
         with open(target, 'w', encoding='utf-8') as f:
             yaml.dump(request.content, f, allow_unicode=True, sort_keys=False,
                       default_flow_style=False, indent=2)
         if app_state.loader_engine:
             app_state.loader_engine.models_cache.clear()
-        return {'success': True, 'data': {'path': str(target.relative_to(app_state.MODELS_DIR))}}
+        return {'success': True, 'data': {'path': app_state.library_key(target)}}
     except HTTPException:
         raise
     except Exception as e:
@@ -347,10 +343,7 @@ async def save_file_endpoint(request: SaveFileRequest):
 @router.delete("/api/file/{file_path:path}")
 async def delete_file(file_path: str):
     app_state.check_write()
-    models_root = app_state.MODELS_DIR
-    target = models_root / file_path.lstrip('/')
-    if not str(target.resolve()).startswith(str(models_root.resolve())):
-        raise HTTPException(status_code=400, detail="Path must be inside models directory")
+    target = app_state.library_path(file_path)
     if not target.exists():
         raise HTTPException(status_code=404, detail=f"File not found: {file_path}")
     if target.is_dir():
@@ -365,12 +358,9 @@ async def delete_file(file_path: str):
 async def move_file(request: FileMoveRequest):
     app_state.check_write()
     import shutil
-    models_root = app_state.MODELS_DIR
-    src = models_root / request.src.lstrip('/')
-    dst = models_root / request.dst.lstrip('/')
-    for p in (src, dst):
-        if not str(p.resolve()).startswith(str(models_root.resolve())):
-            raise HTTPException(status_code=400, detail="Path must be inside models directory")
+    # a move may cross libraries, e.g. from an extra library into the primary one (ADR 0183)
+    src = app_state.library_path(request.src)
+    dst = app_state.library_path(request.dst)
     if not src.exists():
         raise HTTPException(status_code=404, detail=f"Source not found: {request.src}")
     if dst.exists():
@@ -383,10 +373,7 @@ async def move_file(request: FileMoveRequest):
 @router.post("/api/file-new")
 async def create_new_file(request: FileNewRequest):
     app_state.check_write()
-    models_root = app_state.MODELS_DIR
-    target = models_root / request.path.lstrip('/')
-    if not str(target.resolve()).startswith(str(models_root.resolve())):
-        raise HTTPException(status_code=400, detail="Path must be inside models directory")
+    target = app_state.library_path(request.path)
     if target.exists():
         raise HTTPException(status_code=409, detail=f"File already exists: {request.path}")
     template = _FILE_TEMPLATES.get(request.template, _FILE_TEMPLATES["model"])
@@ -443,8 +430,8 @@ async def diff_files(payload: dict):
     path_b = (payload.get('file_b') or '').lstrip('/')
     if not path_a or not path_b:
         raise HTTPException(status_code=400, detail="file_a and file_b required")
-    target_a = app_state.MODELS_DIR / path_a
-    target_b = app_state.MODELS_DIR / path_b
+    target_a = app_state.library_path(path_a)
+    target_b = app_state.library_path(path_b)
     try:
         text_a = target_a.read_text(encoding='utf-8').splitlines(keepends=True)
         text_b = target_b.read_text(encoding='utf-8').splitlines(keepends=True)
@@ -458,7 +445,7 @@ async def diff_files(payload: dict):
 
 @router.get("/api/validate/{file_path:path}")
 async def validate_file(file_path: str):
-    valid, errors = _simple_yaml_validate(file_path, app_state.MODELS_DIR)
+    valid, errors = _simple_yaml_validate(file_path)
     return {'valid': valid, 'errors': errors}
 
 
@@ -488,7 +475,7 @@ async def validate_model(request: ValidateRequest):
 
     all_errors = []
     for fp in files_to_validate:
-        valid, errs = _simple_yaml_validate(fp, app_state.MODELS_DIR)
+        valid, errs = _simple_yaml_validate(fp)
         all_errors.extend(errs)
     return {'valid': not all_errors, 'errors': all_errors}
 
@@ -566,6 +553,8 @@ async def search_files(q: str = ""):
 
     try:
         search_in_dir(str(app_state.MODELS_DIR))
+        for lib in app_state.EXTRA_LIBRARIES:
+            search_in_dir(lib.root, lib.name)
         return {'success': True, 'data': results}
     except Exception as e:
         return {'success': False, 'error': str(e)}
@@ -618,6 +607,9 @@ async def list_folders():
 
     try:
         collect_folders(str(app_state.MODELS_DIR))
+        for lib in app_state.EXTRA_LIBRARIES:
+            folders.append(lib.name)
+            collect_folders(lib.root, lib.name)
         return {'success': True, 'data': folders}
     except Exception as e:
         return {'success': False, 'error': str(e)}

@@ -30,9 +30,16 @@ PROJECT_ROOT = _detect_project_root()
 
 try:
     from dotenv import load_dotenv
+    # .env.local is the machine's own settings and is not tracked; it is read first, so its values win over .env
+    load_dotenv(PROJECT_ROOT / '.env.local')
     load_dotenv(PROJECT_ROOT / '.env')
 except ImportError:
     pass
+
+if __package__:
+    from .libraries import parse_extra_libraries, check_mounts
+else:
+    from libraries import parse_extra_libraries, check_mounts
 
 def _resolve_env_path(env_var: str, default: Path) -> Path:
     """A relative value must resolve against PROJECT_ROOT, not the process's
@@ -44,6 +51,10 @@ def _resolve_env_path(env_var: str, default: Path) -> Path:
 
 
 MODELS_DIR = _resolve_env_path("LM_MODELS_PATH", PROJECT_ROOT / "models")
+# Extra model libraries mounted beside the primary one (ADR 0183), e.g. LM_MODELS_EXTRA=draft=D:/my-models/models
+EXTRA_LIBRARIES = parse_extra_libraries(os.getenv("LM_MODELS_EXTRA"), PROJECT_ROOT)
+if MODELS_DIR.exists():
+    check_mounts(str(MODELS_DIR), EXTRA_LIBRARIES)
 OUTPUT_DIR = _resolve_env_path("LM_OUTPUT_PATH", PROJECT_ROOT / "output")
 SCS_MODE = os.getenv("SCS_MODE", "false").lower() == "true"
 

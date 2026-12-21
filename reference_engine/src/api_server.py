@@ -11,7 +11,7 @@ import logging
 import sys
 
 import app_state
-from app_state import PROJECT_ROOT, SRC_DIR, BACKEND_DIR, MODELS_DIR
+from app_state import PROJECT_ROOT, SRC_DIR, BACKEND_DIR, MODELS_DIR, EXTRA_LIBRARIES
 from paths import EXTRA_CORS_ORIGINS
 
 # ── sys.path setup ──────────────────────────────────────────────────────────────
@@ -70,7 +70,7 @@ async def lifespan(app: FastAPI):
         models_dir = MODELS_DIR
         if not models_dir.exists():
             models_dir.mkdir(parents=True, exist_ok=True)
-        app_state.loader_engine = LoaderEngine(models_directory=str(models_dir))
+        app_state.loader_engine = LoaderEngine(models_directory=str(models_dir), extra_libraries=EXTRA_LIBRARIES)
         logger.info("✅ Models system initialized")
         # The files are not counted here. Walking the library to log a number visited every folder, including tens of
         # thousands of simulation output folders under temp_ directories, and delayed the start by close to a minute.
@@ -81,7 +81,7 @@ async def lifespan(app: FastAPI):
     # Reference Engine (sim + opt orchestrator)
     try:
         from src.reference_engine import ReferenceEngine
-        app_state.engine = ReferenceEngine(models_directory=str(MODELS_DIR))
+        app_state.engine = ReferenceEngine(models_directory=str(MODELS_DIR), extra_libraries=EXTRA_LIBRARIES)
         logger.info("✅ Simulation system initialized")
     except Exception as e:
         logger.error(f"❌ Simulation system error: {e}")
@@ -126,6 +126,7 @@ async def health_check():
         "plugins_loaded": len(app_state.plugin_manager.plugins) if app_state.plugin_manager else 0,
         "models_directory": str(MODELS_DIR),
         "models_exists": MODELS_DIR.exists(),
+        "extra_libraries": [lib.name for lib in EXTRA_LIBRARIES],
         "active_opt_jobs": active_jobs,
     }
 

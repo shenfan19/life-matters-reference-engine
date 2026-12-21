@@ -8,13 +8,29 @@ import asyncio
 from time import time as _time
 from typing import Dict, Any
 from fastapi import HTTPException
-from paths import (PROJECT_ROOT, SRC_DIR, BACKEND_DIR, MODELS_DIR, OUTPUT_DIR, SCS_MODE,
+from pathlib import Path
+from paths import (PROJECT_ROOT, SRC_DIR, BACKEND_DIR, MODELS_DIR, OUTPUT_DIR, SCS_MODE, EXTRA_LIBRARIES,
                     MAX_CONCURRENT_OPTS, MAX_CONCURRENT_SIMS, MAX_JOBS_PER_BROWSER, MAX_OPTS_PER_BROWSER)
+from libraries import resolve_key, key_of
 
 plugin_manager = None
 loader_engine = None
 engine = None
 optimizer_jobs: Dict[str, Dict[str, Any]] = {}
+
+
+def library_path(key: str) -> Path:
+    """The file a path of the model tree names, in the primary library or in a mounted extra one (ADR 0183).
+    A path that leaves the library it names is refused with 400."""
+    try:
+        return Path(resolve_key(key, str(MODELS_DIR), EXTRA_LIBRARIES))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Path outside the model libraries")
+
+
+def library_key(path) -> str:
+    """The model-tree path of a file of one of the libraries."""
+    return key_of(str(path), str(MODELS_DIR), EXTRA_LIBRARIES) or str(path)
 
 
 def check_write():

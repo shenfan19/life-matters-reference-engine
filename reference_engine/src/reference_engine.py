@@ -28,13 +28,14 @@ class ReferenceEngine(SessionManagerMixin):
     """The LM Reference Engine: runs and manages the simulation/optimization flow, exposing a black-box evaluation interface, supporting both the CLI and the GUI."""
     VALID_OUTPUT_TYPES = {'input', 'parameter', 'state'}
 
-    def __init__(self, models_directory: str = "models"):
+    def __init__(self, models_directory: str = "models", extra_libraries=()):
         """
         Initializes the simulation engine.
-        :param models_directory: the path to the models directory.
+        :param models_directory: the path to the models directory, the primary library.
+        :param extra_libraries: extra libraries mounted beside it by name (ADR 0183).
         """
         # Initialize a LoaderEngine to load models, given the models directory.
-        self.loader = LoaderEngine(models_directory)
+        self.loader = LoaderEngine(models_directory, extra_libraries)
         # Initialize the current model as None.
         self.current_model: Optional[ModelStructure] = None
         # Initialize the current simulation step count.

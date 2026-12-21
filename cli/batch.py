@@ -202,7 +202,12 @@ def main() -> None:
 
     root = _project_root()
     shared_paths = _shared_paths(root)
-    folder = _resolve(shared_paths.MODELS_DIR, args.input_dir) if args.input_dir else shared_paths.MODELS_DIR
+    if args.input_dir and not Path(args.input_dir).is_absolute():
+        # a folder of the model tree: of the primary library, or of an extra one by its mount name (ADR 0183)
+        from reference_engine.src.libraries import resolve_key
+        folder = Path(resolve_key(args.input_dir, str(shared_paths.MODELS_DIR), shared_paths.EXTRA_LIBRARIES))
+    else:
+        folder = Path(args.input_dir) if args.input_dir else shared_paths.MODELS_DIR
     output_dir = _resolve(root, args.output_dir) if args.output_dir else shared_paths.OUTPUT_DIR
 
     yamls = sorted(folder.rglob('*.yaml'))

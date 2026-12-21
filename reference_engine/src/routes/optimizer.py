@@ -109,16 +109,14 @@ async def export_model_with_results(request: ExportModelRequest):
     from yaml_io import safe_load
     try:
         models_root = app_state.MODELS_DIR
-        target = models_root / request.model_key.lstrip('/')
-        if not str(target.resolve()).startswith(str(models_root.resolve())):
-            raise HTTPException(status_code=400, detail="Path outside models/")
+        target = app_state.library_path(request.model_key)
         if not target.exists():
             raise HTTPException(status_code=404, detail=f"Model file not found: {request.model_key}")
 
         if request.flatten_imports:
             try:
                 from src.model_structure import ModelStructure
-                ms = ModelStructure(str(models_root))
+                ms = ModelStructure(str(models_root), app_state.EXTRA_LIBRARIES)
                 data = ms._load_model_data(str(target), request.model_key)
                 data.pop('_sources', None)
                 data['imports'] = []

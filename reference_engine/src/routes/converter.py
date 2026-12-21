@@ -43,11 +43,9 @@ async def convert_scenario(request: ConvertRequest):
     game_name = request.game_name
     health_var = request.health_variable
 
-    scen_file = app_state.MODELS_DIR / scenario_path
+    scen_file = app_state.library_path(scenario_path)
     if not scen_file.exists():
         raise HTTPException(status_code=404, detail=f"Model file not found: {scenario_path}")
-    if not str(scen_file.resolve()).startswith(str((app_state.MODELS_DIR).resolve())):
-        raise HTTPException(status_code=400, detail="Path outside models/")
 
     with open(scen_file, 'r', encoding='utf-8') as f:
         scenario = safe_load(f) or {}
