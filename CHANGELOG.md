@@ -13,6 +13,10 @@ The YAML model library is outside this file's coverage; it is maintained indepen
 - A step records in `fired_equations` the equations whose condition held, in the order they ran (ADR 0180).
 - A row of a table equation may carry `evidence_level` beside `reference` and `note`; it is text, not a variable (ADR 0181).
 
+### Plugins: game bridge
+
+- Game bridge 0.1.1: the sibling game folders it reads and writes are renamed `game-care-family`, `game-past-come` and `game-past-live`, also the default folders of `CARE_PATH` and `PAST_PATH` in the tests.
+
 ### Plugins: History
 
 - New plugin `plugins/history` (ADR 0180): the tools of the world grid, moved from `data_past/tools` of the model library, now read the layers of `models/history` through the loader of the engine and evaluate them with one step of the engine, in place of an evaluator of their own. Exported cells give the same values as before. `export_point.py` writes a cell as a point of LM format 1.1, the changes of its years in tables of equations; `collect_anchors.py` is removed, the anchors being written by hand beside the grid (ADR 0181).

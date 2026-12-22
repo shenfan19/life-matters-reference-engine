@@ -7,7 +7,7 @@
 //
 //   node plugins/game_bridge/tests/conformance/generate_care_fixtures.mjs
 //
-// It needs the Care repository (CARE_PATH or a sibling folder game-care-for-you). The fixtures are committed; run this again when Care's
+// It needs the Care repository (CARE_PATH or a sibling folder game-care-family). The fixtures are committed; run this again when Care's
 // disease models or its integrator change on purpose, and look at what differs before accepting the new baseline.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { compile } from '../../runtime/sim/expr.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const care = process.env.CARE_PATH || path.resolve(here, '../../../../../game-care-for-you');
+const care = process.env.CARE_PATH || path.resolve(here, '../../../../../game-care-family');
 const frontend = path.join(care, 'frontend');
 if (!fs.existsSync(path.join(frontend, 'tests', 'cond_sim.js'))) { console.log('the Care repository was not found at', care); process.exit(1); }
 const require = createRequire(import.meta.url);

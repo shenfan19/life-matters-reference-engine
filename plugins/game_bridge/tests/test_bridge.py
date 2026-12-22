@@ -7,7 +7,7 @@ Three groups.
   2. Parity tests: the composed model run by the LM Reference Engine equals the same chain written by hand; the Care model made from it,
      run by the care_export evaluator, equals the engine; a single-model system gives exactly the model care_export makes alone.
   3. The Past Is Yet to Come: every expression of the fragment compiles with the game's own expr.js and gives the same number as the source
-     expression (needs node and the game-past-yet-come folder next to this repository, skipped without them).
+     expression (needs node and the game-past-come folder next to this repository, skipped without them).
 Groups 2 and 3 need the models repository (LM_MODELS_PATH or a sibling folder); they are skipped without it.
 """
 import copy
@@ -27,7 +27,7 @@ import bridge as br  # noqa: E402
 import targets as tg  # noqa: E402
 
 MODELS = os.environ.get('LM_MODELS_PATH') or os.path.join(os.path.dirname(ROOT), 'life-matters-models', 'models')
-PAST_DIR = os.environ.get('PAST_PATH') or os.path.join(os.path.dirname(ROOT), 'game-past-yet-come')
+PAST_DIR = os.environ.get('PAST_PATH') or os.path.join(os.path.dirname(ROOT), 'game-past-come')
 DIABETES = 'references/medical/disease/metabolic/diabetes_2026'
 failed = []
 
