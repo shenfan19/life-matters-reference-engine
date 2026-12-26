@@ -204,16 +204,18 @@ def test_a_dose_arm_puts_its_input_back_when_the_dose_ends(tmp_runs):
 
 
 @needs_spec
-def test_a_card_whose_protocol_is_prose_is_not_run_and_says_so(tmp_runs):
-    """Four cards set their target in prose — "raised until BMI 33" — and a target no
-    code can read is a protocol no code can run. Running something else and calling it
-    the card would be the one unacceptable answer."""
-    from vh_core import disease, judge as vh_judge
+def test_a_protocol_the_core_does_not_know_is_not_run_and_says_so(tmp_runs):
+    """Until the targets were structured, four cards set theirs in prose — "raised until
+    BMI 33" — and were reported as not run, because running something else and calling it
+    the card is the one unacceptable answer. The cards are executable now; the guard that
+    refuses a protocol this core cannot follow is what still has to hold."""
+    from vh_core import disease, judge as vh_judge, judge_d
     spec = {c['id']: c for c in vh_judge.load_spec('d')}
-    out = disease.run_card(spec['D06'], root=tmp_runs)
-    assert out['executable'] is False and out['protocol'] == 'two_stage'
-    assert 'prose' in out['why']
-    v = __import__('vh_core.judge_d', fromlist=['x']).not_run(spec['D06'], out)
+    assert {c['protocol'] for c in spec.values()} <= {'sustained', 'two_stage'}
+    card = dict(spec['D06'], protocol='by_hand')
+    out = disease.run_card(card, root=tmp_runs)
+    assert out['executable'] is False and 'does not know the protocol' in out['why']
+    v = judge_d.not_run(card, out)
     assert v['status'] == 'not run' and v['counts']['pass'] == 0
     assert v['counts']['gap'] > 0, 'the cells are counted as unjudged, not as absent'
 
@@ -292,3 +294,128 @@ def test_the_counted_and_recorded_tiers_are_summed_apart(tmp_runs):
     assert out['tiers']['counted']['cards'] == ['D01']
     assert out['tiers']['recorded']['cards'] == ['D09']
     assert out['counts']['fail'] == 9, 'the requirement reads the counted tier only'
+
+
+# -- the two-stage protocol -----------------------------------------------------
+
+@needs_spec
+def test_an_input_shape_is_a_step_a_ramp_or_something_to_solve_for(tmp_runs):
+    from vh_core import disease
+    assert disease.shape_of({'var': 'a', 'dose': 3.0})['kind'] == 'step'
+    assert disease.shape_of({'var': 'a', 'dose': 3.0, 'ramp': True})['kind'] == 'ramp'
+    t = {'var': 'bmi', 'value': 33.0, 'by_day': 730, 'then': 'hold'}
+    assert disease.shape_of({'var': 'a', 'dose': None, 'target': t})['kind'] == 'solve'
+    assert disease.shape_of({'var': 'a', 'dose': None})['kind'] == 'unreadable'
+
+
+@needs_spec
+def test_a_ramp_is_a_staircase_that_starts_at_the_reference_value(tmp_runs):
+    """The engine holds an input at a level over a date range, so a linear ramp is cut
+    into treads. Each tread sits at the ramp's value in its middle, so the staircase has
+    the area of the ramp it stands for."""
+    from vh_core import disease
+    segs = disease._staircase(3.4, 8.0, 7300)
+    assert len(segs) == disease.RAMP_SEGMENTS
+    assert segs[0][0] == 1 and segs[-1][1] == 7300
+    assert 3.4 < segs[0][2] < 3.45, 'it starts just above the reference value'
+    assert 7.95 < segs[-1][2] <= 8.0, 'and arrives at the dose'
+    mid = segs[len(segs) // 2][2]
+    assert abs(mid - 5.7) < 0.1, 'and is linear in between'
+    assert all(a[1] < b[0] for a, b in zip(segs, segs[1:])), 'the treads do not overlap'
+
+
+@needs_spec
+def test_a_ramped_input_still_gets_a_stepped_arm_of_its_own(tmp_runs):
+    """The cards ask for the step version to be run as well, as a time-constant check,
+    while the course itself is the joint arm. The stepped copy needs the dose as its
+    level: taking the ramp's target without it raised a KeyError instead."""
+    from vh_core import disease, judge as vh_judge
+    card = {c['id']: c for c in vh_judge.load_spec('d')}['D05']
+    a = disease.arms(card)
+    sodium = a['meta']['sodium_g@0']['shapes']['sodium_g']
+    assert sodium['kind'] == 'step' and sodium['value'] == 8.0
+    assert a['main'] == 'joint', 'the course is the joint arm'
+    assert a['meta']['joint']['shapes']['sodium_g']['kind'] == 'ramp'
+    assert a['meta']['joint']['solves'] == ['energy_intake']
+
+
+@needs_spec
+def test_the_bracket_is_searched_on_both_sides_of_the_reference_value(tmp_runs):
+    """On the hypertension card the other risk factors carry the body past the weight it
+    asks for, so reaching that target needs less intake than the reference, not more.
+    Searching upward only sent the intake to 1.3 million kcal before giving up."""
+    from vh_core import disease
+    assert disease.BRACKET_MAX > 0
+    src = __import__('inspect').getsource(disease.solve_target)
+    assert 'v_ref < tval' in src and 'lo / 2.0' in src, 'both directions'
+
+
+@needs_spec
+def test_a_solved_target_is_reached_and_recorded(tmp_runs):
+    """A target the card states as a body state, solved for rather than dosed."""
+    from vh_core import disease, judge as vh_judge, judge_d, runs as vh_runs
+    card = {c['id']: c for c in vh_judge.load_spec('d')}['D07']
+    run = disease.run_card(card, root=tmp_runs, days=800)
+    assert run['executable'], run.get('why')
+    sol = run['identity']['disease']['solutions']['energy_intake']
+    assert sol['solved'] and sol['target']['var'] == 'bmi'
+    assert abs(sol['reached'] - 33.5) <= disease.TARGET_REL_TOL * 33.5
+    assert sol['first'] > sol['reference_value'], 'it takes more than the reference intake'
+    series = vh_runs.series(run['run_id'], root=tmp_runs)
+    v = judge_d.judge_card(card, run, series)
+    assert any('was solved for, not dosed' in n for n in v['notes'])
+
+
+@needs_spec
+def test_a_maintenance_level_that_did_not_converge_is_said_so(tmp_runs):
+    """A chronic phase is read off a body held at a target, so a hold that did not hold
+    is reading the input as well as the illness, and must not pass for one that held."""
+    from vh_core import judge_d
+    run = {'run_id': 'x', 'identity': {'disease': {
+        'main': 'joint', 'solutions': {'energy_intake': {
+            'target': {'var': 'bmi', 'value': 33.0}, 'first': 2997.0, 'reached': 33.0,
+            'by_day': 730, 'maintenance': 2802.0, 'maintenance_solved': False,
+            'maintenance_why': 'the iteration did not reach 5 kcal a day',
+            'weight_drift_kg': 10.5}}}}}
+    v = judge_d.judge_card({'id': 'D06', 'phases': []}, run, {'joint': {}, 'ref': {}})
+    assert any(n.startswith('WARNING') and 'did not converge' in n for n in v['notes'])
+    assert any('10.5' in n or '+10.50' in n for n in v['notes']), 'the drift is named'
+
+
+@needs_spec
+def test_an_input_with_no_dose_does_not_stop_the_card_but_is_named(tmp_runs):
+    """The pneumonia card stacks on cigarettes and names no amount. Refusing the whole
+    card would throw away what the rest of the protocol does show; running it silently
+    would attribute to pneumonia what was never raised."""
+    from vh_core import disease, judge as vh_judge, judge_d, runs as vh_runs
+    card = {c['id']: c for c in vh_judge.load_spec('d')}['D02']
+    run = disease.run_card(card, root=tmp_runs, days=20)
+    assert run['executable'], run.get('why')
+    assert [u['var'] for u in run['identity']['disease']['not_applied']] == ['smoking_cigs']
+    series = vh_runs.series(run['run_id'], root=tmp_runs)
+    v = judge_d.judge_card(card, run, series)
+    assert any('not applied in full' in n and 'smoking_cigs' in n for n in v['notes'])
+
+
+@needs_spec
+def test_a_phase_the_body_never_reaches_is_not_a_pass(tmp_runs):
+    """The kidney card asks the body through three stages of falling filtration and over
+    thirty years of held obesity it reaches the first. Counting only the cells reported
+    that card as passing, on the two cells of the one phase that happened — the "unjudged
+    therefore fine" answer again. A phase dated by a state and never reached is a failure
+    of the body, while a phase the expectation file dates by nothing is not."""
+    from vh_core import judge_d
+    card = {'id': 'D06', 'counts_toward_pass': False, 'protocol': 'two_stage', 'phases': [
+        {'name': 'onset', 'day': None, 'dated_by': 'gfr',
+         'expect': [{'var': 'gfr', 'lo': 60.0, 'hi': 89.0}]},
+        {'name': 'peak', 'day': None, 'dated_by': 'gfr',
+         'expect': [{'var': 'gfr', 'lo': 15.0, 'hi': 29.0}]},
+        {'name': 'resolution', 'day': None, 'expect': [{'var': 'gfr', 'note': 'prose'}]}]}
+    run = {'run_id': 'x', 'identity': {'disease': {'main': 'joint'}}}
+    series = {'joint': {'gfr': [100.0, 95.0, 80.0]}, 'ref': {'gfr': [100.0] * 3}}
+    v = judge_d.judge_card(card, run, series)
+    assert v['counts']['pass'] == 1 and v['counts']['fail'] == 0
+    assert v['phases_never_reached'] == ['peak'], 'dated by a state, never reached'
+    assert v['status'] == 'fail', 'a card is not passed on the one phase that happened'
+    out = judge_d.summarize([v])
+    assert out['tiers']['recorded']['phases_never_reached'] == {'D06': ['peak']}

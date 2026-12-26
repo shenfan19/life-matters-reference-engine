@@ -109,7 +109,7 @@ Three things it does that are easy to get wrong.
 
 ## Illness, and the D group
 
-    python plugins/virtual_human/backend.py disease              # every card, about 3 s
+    python plugins/virtual_human/backend.py disease              # every card, about 30 s
     python plugins/virtual_human/backend.py disease D01 D03      # a few cards
     python plugins/virtual_human/backend.py disease --sex female
 
@@ -141,16 +141,46 @@ describes and watches it through the phases the card names:
 - The cards that carry `counts_toward_pass: false` are summed apart from the rest. They
   stand for a hole in the treatment side, not for a failure of the body.
 
+### The two-stage protocol
+
+Four cards are chronic, and a chronic course cannot be a dose. Their protocol is data,
+in two pieces:
+
+- `ramp: true` on an input: it walks from the body's own reference value to its dose
+  over its own `days`. The cards insist on this — their phase dates are the natural
+  history of risk factors accumulating, and under a step input the blood pressure of
+  the hypertension card finishes in two months, so a date judged against it measures
+  the readout's fourteen-day time constant and not the disease. The start is not in the
+  file: it is the reference value, which the engine gives. A stepped arm of each input
+  is still run beside the course, which is the time-constant check the cards ask for.
+- `target` on an input — a readout, a value, the day to reach it by, and whether to
+  hold it — in place of a dose. The level is solved for: bracketed on both sides of the
+  reference value, then bisected to a tenth of a percent. Both sides, because the other
+  risk factors of the hypertension card carry the body past the 91.3 kg it asks for all
+  by themselves, so reaching that target needs *less* intake than the reference.
+- For a target to be held, a second stage finds the maintenance level by a secant
+  iteration, stopping when the body is energy neutral by the 5 kcal a day of ADR 0186
+  point 8. Subtracting the balance from the intake is only the first step: a lighter
+  body spends less, so the balance moves by about a fourteenth of what the intake does.
+  The mass drift is reported beside the balance, and a level that did not converge is
+  said to be one — a phase read off a body that drifted ten kilograms is reading the
+  input as well as the illness.
+
+A phase dated by a state names the readout that dates it, `dated_by`. Without it the
+judge takes the first expectation with an interval, which once dated the G3b stage of
+chronic kidney disease by uric acid because the filtration rate had not got there.
+
+A phase the body never reaches fails the card. Counting only the cells let the kidney
+card pass on the two cells of the one phase that did happen.
+
 The verdict lands as `d_group_<sex>_<date>_<hash>/`, naming the courses it rests on.
 
 ## What is not here yet
 
 - The page. The order of work (ADR 0187) is the core and the command line first.
-- The two-stage protocol for chronic illness (ADR 0186 point 11), which four D cards
-  need: they set their target in prose — "raised until BMI 33, reached in the second
-  year, then held" — so `disease` reports them as not run rather than approximating.
-  Running the protocol means a bisection for the gaining intake and a Newton iteration
-  for the maintenance one, and a target the code can read.
+- Treatment, on every card: no drug input exists in the components, so the whole
+  treatment side of all nine cards is unjudged. That is the hole the six `recorded`
+  cards stand for, and it is the components' to fill, not the plugin's.
 - Of the S criteria: the step-size comparison (1 day against 7), the energy-neutral
   compensation for the exercise inputs, the extreme-robustness run an order of
   magnitude outside the bounds, and the audit of saturation points across equations.

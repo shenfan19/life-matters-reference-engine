@@ -110,6 +110,47 @@ exists for them — and the expectation file says to record them separately. One
 over all nine would either fail the requirement for a hole already known, or hide the
 hole; the requirement reads the counted tier and the verdict prints both.
 
+**17. A chronic card's protocol is data: a ramp, or a target solved for.** The risk
+factors of the chronic cards rise over years, so an input carries `ramp: true` and
+walks from the body's own reference value to its dose over the input's own `days`; the
+start is not written down because it is the reference value, which the engine gives.
+Where a card states where the body should end up rather than what to feed it, the input
+carries a `target` — a readout, a value, the day to reach it by, and whether to hold it
+afterwards — and the level is found by solving, not by a number in the file. That keeps
+to ADR 0186 point 4: the expectation is data, the judge is code. A stepped arm of each
+input is run beside the course, which is what the cards mean by "the step version is
+still to be run, as a time-constant check".
+
+**18. Two stages, bisection then secant, each with a stated stopping rule.** The first
+stage brackets the level on both sides of the reference value and bisects to a tenth of
+a percent of the target. Going up only assumes the target is above where the body
+already is, and on the hypertension card it is not: the other risk factors ramping by
+themselves carry the body past the weight the card asks for. The second stage, for a
+target to be held, is a secant iteration on the maintenance level, stopping when the
+body is energy neutral by ADR 0186 point 8 — under 5 kcal a day — with the mass drift
+reported beside it. Subtracting the balance from the intake is only the first step: a
+lighter body spends less, so the balance moves by about a fourteenth of what the intake
+does, and over a thirty-year hold that left the iteration crawling. A maintenance level
+that did not converge is reported as such, because a phase read off a body that drifted
+ten kilograms is reading the input as well as the illness.
+
+**19. A phase dated by a state names the readout that dates it.** `dated_by` on the
+phase says which one. The fallback — the first expectation with an interval that the
+body has — once dated the G3b stage of chronic kidney disease by uric acid, because the
+filtration rate had not got there, and uric acid dates no stage of anything.
+
+**20. A phase the body never reaches is a failure of the body, not a gap.** Counting
+only the cells passed the kidney card on the two cells of the one phase that happened.
+A phase the expectation file dates by nothing at all stays a gap, because that is a hole
+in the expectations; a phase it dates by a state the body never enters is the body's.
+
+**21. An input with neither a dose nor a target does not stop the card.** The pneumonia
+card stacks on cigarettes and names no amount. The card is run without it and the
+verdict says which half of the protocol was not applied — the same answer as for a
+coupling stated in prose, and for the same reason: refusing the card throws away what
+the rest of the protocol shows, and running it silently attributes to the illness what
+was never raised.
+
 ## Consequences
 
 - The order of work is the core and the command line first, then the page, because a page written before the run contract has been used in anger would be rewritten.

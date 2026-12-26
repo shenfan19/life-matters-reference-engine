@@ -395,6 +395,10 @@ def _human(o) -> str:
                      f"{c['pass']} pass, {c['fail']} fail, {c['gap']} cannot be judged")
             if x['cards_failing']:
                 L.append(f"    failing: {', '.join(x['cards_failing'])}")
+            if x.get('phases_never_reached'):
+                for cid, phs in x['phases_never_reached'].items():
+                    L.append(f"    {cid}: the body never reaches the {', '.join(phs)} phase(s) "
+                             'the card asks it through')
             if x['cards_not_run']:
                 L.append(f"    not run: {', '.join(x['cards_not_run'])}")
         for v in o['cards']:
@@ -404,6 +408,8 @@ def _human(o) -> str:
             if v.get('why'):
                 L.append(f"    not run: {v['why']}")
                 continue
+            for n in v.get('notes') or []:
+                L.append(f"    {n}")
             for ph in v.get('phases') or []:
                 w = ph['window']
                 if w.get('lo') is None:
