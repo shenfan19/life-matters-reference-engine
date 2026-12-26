@@ -1,0 +1,18 @@
+# The female reference individual. The initial values come from the model library,
+# not from here: they are part of the body.
+#
+# The maintenance intake is 2050 kcal. It is the library's own figure for this
+# individual, taken the way its anchor tests take it, and it is written here only
+# because the library states it in test code rather than in the components. It
+# belongs beside the initial values, and moves there when they move.
+id: ref_female_35
+name: Reference female, 35
+systems: base
+individual:
+  sex: female
+schedule:
+  days: 365
+  step_days: 1
+  readout_day: 90
+  inputs:
+    energy_intake: 2050.0

@@ -1,0 +1,20 @@
+id: virtual_human
+name: Virtual Human
+version: '0.2.0'
+description: >-
+  Runs the virtual human of the model library from a preset, lands every simulation
+  as a run with an id, and judges a run against the indicator expectations of the
+  library. The page comes next; for now the plugin is its endpoints and the command
+  line of its own backend.
+author: LM Team
+
+backend:
+  entry: backend.py
+  class: VirtualHuman
+
+ui:
+  type: none
+  title: Virtual Human
+  icon: HeartOutlined
+  order: 40
+  group: medical
