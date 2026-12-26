@@ -20,6 +20,7 @@ and anything an agent runs can be opened on the page.
 from __future__ import annotations
 
 import argparse
+import datetime as _dt
 import json
 import os
 import pathlib
@@ -35,6 +36,7 @@ from vh_core import judge_s as vh_judge_s      # noqa: E402
 from vh_core import presets as vh_presets      # noqa: E402
 from vh_core import runs as vh_runs            # noqa: E402
 from vh_core import simulate as vh_sim         # noqa: E402
+from vh_core import status as vh_status        # noqa: E402
 from vh_core import sweep as vh_sweep          # noqa: E402
 
 
@@ -77,6 +79,9 @@ class VirtualHuman:
             out['series'] = vh_runs.series(rid, vars_=want, plan=(inputs or {}).get('plan'))
         return out
 
+    def endpoint_status(self, inputs=None):
+        return vh_status.current((inputs or {}).get('sex') or 'male')
+
     def endpoint_judge(self, inputs):
         rid = (inputs or {}).get('run_id')
         if not rid:
@@ -97,10 +102,8 @@ class VirtualHuman:
         series = vh_runs.series(rid, plan=plan)
         groups = {'P': vh_judge.judge_p(panel, sex, baseline=baseline,
                                         series=series, step_days=step)}
-        verdict = {'run_id': rid, 'plan': plan, 'sex': sex, 'groups': groups,
-                   'baseline_run': base['run_id'],
-                   'engine_commit': ident.get('engine_commit'),
-                   'models_commit': ident.get('models_commit')}
+        verdict = _stamp({'run_id': rid, 'plan': plan, 'sex': sex, 'groups': groups,
+                          'baseline_run': base['run_id']}, ident, rid)
         verdict['requirements'] = vh_judge.requirement_lines(verdict)
         verdict['checks'] = [c for g in groups.values() for c in g['checks']]
         d = pathlib.Path(r['dir'])
@@ -158,24 +161,26 @@ class VirtualHuman:
         # The S verdict is about a set of runs, so it lands like one: with an id of its
         # own, naming the sweeps it rests on. Otherwise it is the one result that
         # cannot be looked up again or compared with the next round's.
-        ident = {'kind': 's_group', 'sex': sex, 'cards': [c['id'] for c in done],
+        ident = {'kind': 's_group', 'preset': f's_group_{sex}', 'sex': sex,
+                 'cards': [c['id'] for c in done],
                  'sweeps': [r['run_id'] for r in sweeps],
                  'days': days, 'step_days': step, 'per_side': per_side,
                  'engine_commit': (sweeps[0]['identity'].get('engine_commit') if sweeps else None),
                  'models_commit': (sweeps[0]['identity'].get('models_commit') if sweeps else None),
                  'vh_core': vh_runs.VH_CORE_VERSION}
-        rid = vh_runs.run_id({**ident, 'preset': f's_group_{sex}'})
+        rid = vh_runs.run_id(ident)
         d = vh_runs.runs_root() / rid
         d.mkdir(parents=True, exist_ok=True)
         (d / 'manifest.json').write_text(json.dumps(
             {'run_id': rid, 'identity': ident,
-             'provenance': {'role': 'S group verdict over the sweeps it names'}},
+             'provenance': {'role': 'S group verdict over the sweeps it names',
+                            'started_at': _now()}},
             ensure_ascii=False, indent=1), encoding='utf-8')
+        _stamp(out, ident, rid)
         (d / 'verdict.json').write_text(json.dumps(out, ensure_ascii=False, indent=1),
                                         encoding='utf-8')
         (d / 'verdict.md').write_text(_human(out) + '\n', encoding='utf-8')
         kept = _keep_verdict(rid, out, _human(out))
-        out['verdict_id'] = rid
         out['dir'] = str(d)
         if kept:
             out['kept_at'] = str(kept)
@@ -211,23 +216,25 @@ class VirtualHuman:
         out = vh_judge_d.summarize(verdicts)
         out['sex'] = sex
         # Like the S verdict, a D verdict is about a set of runs, so it lands as one.
-        ident = {'kind': 'd_group', 'sex': sex, 'cards': list(which),
+        ident = {'kind': 'd_group', 'preset': f'd_group_{sex}', 'sex': sex,
+                 'cards': list(which),
                  'courses': [r['run_id'] for r in runs_made], 'step_days': step,
                  'engine_commit': (runs_made[0]['identity'].get('engine_commit') if runs_made else None),
                  'models_commit': (runs_made[0]['identity'].get('models_commit') if runs_made else None),
                  'vh_core': vh_runs.VH_CORE_VERSION}
-        rid = vh_runs.run_id({**ident, 'preset': f'd_group_{sex}'})
+        rid = vh_runs.run_id(ident)
         d = vh_runs.runs_root() / rid
         d.mkdir(parents=True, exist_ok=True)
         (d / 'manifest.json').write_text(json.dumps(
             {'run_id': rid, 'identity': ident,
-             'provenance': {'role': 'D group verdict over the courses it names'}},
+             'provenance': {'role': 'D group verdict over the courses it names',
+                            'started_at': _now()}},
             ensure_ascii=False, indent=1), encoding='utf-8')
+        _stamp(out, ident, rid)
         (d / 'verdict.json').write_text(json.dumps(out, ensure_ascii=False, indent=1),
                                         encoding='utf-8')
         (d / 'verdict.md').write_text(_human(out) + '\n', encoding='utf-8')
         kept = _keep_verdict(rid, out, _human(out))
-        out['verdict_id'] = rid
         out['dir'] = str(d)
         if kept:
             out['kept_at'] = str(kept)
@@ -241,6 +248,26 @@ class VirtualHuman:
                                at=(inputs or {}).get('at', 'panel'),
                                eps=float((inputs or {}).get('eps') or 0.0),
                                top=(inputs or {}).get('top'))
+
+
+def _now() -> str:
+    return _dt.datetime.now().astimezone().isoformat(timespec='seconds')
+
+
+def _stamp(verdict: dict, ident: dict, rid: str) -> dict:
+    """Make a verdict say which body it was made against.
+
+    The run manifest carries the engine and library commits, but the verdict is the file
+    that gets copied into the project's home and read on another machine, where the
+    manifest is not. A verdict that cannot name its engine and library is not a verdict
+    about anything in particular (ADR 0187 point 22), and the S and D verdicts were
+    being written without them.
+    """
+    verdict['verdict_id'] = rid
+    for k in ('engine_commit', 'models_commit', 'vh_core'):
+        if ident.get(k) is not None:
+            verdict[k] = ident[k]
+    return verdict
 
 
 def _keep_verdict(rid: str, verdict: dict, md: str):
@@ -321,6 +348,19 @@ def _print(obj, raw: bool):
     print(_human(obj))
 
 
+def _body_line(o: dict) -> list:
+    """The one line that says which body a verdict is about.
+
+    The P verdict has carried this from the start; the S and D verdicts did not, so the
+    copy a person or an agent reads in the project's home could not say what it was a
+    verdict about (ADR 0187 point 22).
+    """
+    if not o.get('engine_commit'):
+        return []
+    core = f", vh_core {o['vh_core']}" if o.get('vh_core') else ''
+    return [f"  engine {o['engine_commit']}, model library {o['models_commit']}{core}"]
+
+
 def _human(o) -> str:
     if 'presets' in o:
         L = [f"{len(o['presets'])} preset(s):"]
@@ -343,7 +383,7 @@ def _human(o) -> str:
         return '\n'.join(L)
     if o.get('group') == 'S':
         c, cells = o['counts'], o['cells']
-        L = [f"S group, reference individual {o.get('sex')}: "
+        L = _body_line(o) + [f"S group, reference individual {o.get('sex')}: "
              f"{c['pass']} of {c['pass'] + c['fail'] + c['gap']} inputs pass "
              f"({c['fail']} fail, {c['gap']} cannot be judged)",
              f"  readout cells: {cells['pass']} pass, {cells['fail']} fail, "
@@ -386,7 +426,8 @@ def _human(o) -> str:
         return '\n'.join(L)
     if o.get('group') == 'D':
         t = o['tiers']
-        L = [f"D group, reference individual {o.get('sex')}: {o['status']} on the counted tier"]
+        L = _body_line(o) + [
+            f"D group, reference individual {o.get('sex')}: {o['status']} on the counted tier"]
         for tier, label in (('counted', 'counted toward the requirement'),
                             ('recorded', 'recorded only, the cards that stand for a hole '
                                          'in the treatment side')):
@@ -459,6 +500,27 @@ def _human(o) -> str:
                          f"at withdrawal -> {r['end']:.4g}; {back} "
                          f"(the band is the report's reading, not the card's)")
         return '\n'.join(L)
+    if 'requirements' in o and 'coherent' in o:
+        L = [f"Virtual human, reference individual {o['sex']}:"]
+        for r in o['requirements']:
+            if r['status'] == 'not run':
+                L.append(f"  {r['requirement']} ({r['group']}) {r['label']:52s} not run")
+                continue
+            c = r['counts']
+            L.append(f"  {r['requirement']} ({r['group']}) {r['label']:52s} {r['status'].upper():5s} "
+                     f"{c.get('pass', 0)} pass {c.get('fail', 0)} fail "
+                     f"{c.get('gap', 0)} cannot be judged")
+            L.append(f"        {r['verdict_id']}  engine {r['engine_commit']} models "
+                     f"{r['models_commit']}  {r['when']}")
+            if r.get('partial_note'):
+                L.append(f"        PARTIAL: {r['partial_note']}")
+            if r.get('cards_failing'):
+                L.append(f"        cards failing: {', '.join(r['cards_failing'])}")
+        if not o['coherent']:
+            L.append('')
+            L.append(f"  NOT COHERENT: {o['why_not_coherent']}")
+        L.append(f"\n  {o['runs_root']}")
+        return '\n'.join(L)
     if 'requirements' in o:
         return verdict_markdown(o)
     if 'readouts' in o and 'identity' in o:
@@ -522,6 +584,8 @@ def main(argv=None):
     p.add_argument('--step-days', type=float, dest='step_days')
     p.add_argument('--force', action='store_true', help='run again even if the run id exists')
     sub.add_parser('runs', help='the runs on this machine')
+    p = sub.add_parser('status', help='does the virtual human pass right now (all three)')
+    p.add_argument('--sex', default='male')
     p = sub.add_parser('read', help='the manifest, panel and verdict of a run')
     p.add_argument('run_id')
     p.add_argument('--vars', nargs='*')
@@ -566,6 +630,8 @@ def main(argv=None):
         elif a.cmd == 'sweep':
             out = vh.endpoint_sweep({'cards': a.cards, 'sex': a.sex, 'days': a.days,
                                      'step_days': a.step_days, 'per_side': a.per_side})
+        elif a.cmd == 'status':
+            out = vh.endpoint_status({'sex': a.sex})
         elif a.cmd == 'disease':
             out = vh.endpoint_disease({'cards': a.cards, 'sex': a.sex, 'days': a.days,
                                        'step_days': a.step_days})

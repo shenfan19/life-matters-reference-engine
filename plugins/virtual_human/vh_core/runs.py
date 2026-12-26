@@ -20,7 +20,7 @@ import os
 import pathlib
 import subprocess
 
-VH_CORE_VERSION = '0.4.0'
+VH_CORE_VERSION = '0.5.1'
 
 
 def runs_root() -> pathlib.Path:
@@ -149,6 +149,12 @@ def listing(root: pathlib.Path | None = None) -> list:
         m = json.loads(f.read_text(encoding='utf-8'))
         i, p = m.get('identity', {}), m.get('provenance', {})
         out.append({'run_id': m.get('run_id', d.name), 'preset': i.get('preset'),
+                    # Three kinds of thing land here: a course of one body, and the S
+                    # and D verdicts, which are about a set of runs rather than one.
+                    'kind': i.get('kind') or ('disease' if i.get('disease') else
+                                              'sweep' if i.get('sweep') else 'run'),
+                    'sex': (i.get('sex') or (i.get('disease') or {}).get('sex')
+                            or (i.get('sweep') or {}).get('sex')),
                     'systems': len(i.get('systems') or []), 'days': i.get('days'),
                     'engine_commit': i.get('engine_commit'), 'models_commit': i.get('models_commit'),
                     'started_at': p.get('started_at'), 'duration_s': p.get('duration_s'),

@@ -1,11 +1,12 @@
 id: virtual_human
 name: Virtual Human
-version: '0.4.0'
+version: '0.5.1'
+contract_version: 2
 description: >-
   Runs the virtual human of the model library from a preset, lands every simulation
-  as a run with an id, and judges a run against the indicator expectations of the
-  library. The page comes next; for now the plugin is its endpoints and the command
-  line of its own backend.
+  as a run with an id, and judges it against the indicator expectations of the
+  library. The page reads the verdicts rather than simulating, so a person and an
+  agent look at the same artifact.
 author: LM Team
 
 backend:
@@ -13,8 +14,10 @@ backend:
   class: VirtualHuman
 
 ui:
-  type: none
+  type: bundle
+  root: dist
+  entry: index.html
   title: Virtual Human
-  icon: HeartOutlined
+  icon: UserOutlined
   order: 40
-  group: medical
+  group: analysis

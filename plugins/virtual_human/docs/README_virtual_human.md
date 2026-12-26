@@ -175,9 +175,41 @@ card pass on the two cells of the one phase that did happen.
 
 The verdict lands as `d_group_<sex>_<date>_<hash>/`, naming the courses it rests on.
 
+## The page, and one question in one place
+
+    python plugins/virtual_human/backend.py status          # the same answer, as text
+
+`status` answers "does the virtual human pass right now" by reading the latest verdict
+of each group, and says two things the answer is worthless without:
+
+- **Whether the three verdicts are about the same body.** They come from three commands
+  and three artifacts, so a P verdict from before a component changed and an S verdict
+  from after it are each true of the body they were run against and must not be added
+  up. The manifests carry the engine and library commits so this is checked rather than
+  assumed; when they differ the answer says so and names them.
+- **Whether any of them is a partial run.** A verdict over two of the S group's
+  twenty-nine inputs is a debugging run. The first time `status` ran, that is exactly
+  what it was reporting as R2 passing.
+
+It lives in `vh_core`, not in the shells, because both shells ask it.
+
+The page is `dist/index.html`, hand-written, no build step and nothing loaded from the
+internet. Across the top are the three requirements, each a button into its detail:
+
+- **R1** the resting panel, every check with its expected interval, what the body reads,
+  how far outside it is, and whether the interval was carried over from the other sex.
+- **R2** the sensitivity cards, each with the readouts that fail, the span seen against
+  the bound, and the dead-readout summary.
+- **R3** the disease cards, each with its phases and how each was dated, its cells, the
+  halves of a protocol that were not applied, and the recovery times.
+
+Below that are the artifacts on the machine and a curve of any readout of any course,
+one line per arm. The buttons call the same endpoints the command line calls and then
+re-read what those landed, so the page runs nothing of its own: what it shows is what
+an agent reading the same run directory sees.
+
 ## What is not here yet
 
-- The page. The order of work (ADR 0187) is the core and the command line first.
 - Treatment, on every card: no drug input exists in the components, so the whole
   treatment side of all nine cards is unjudged. That is the hole the six `recorded`
   cards stand for, and it is the components' to fill, not the plugin's.
