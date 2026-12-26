@@ -14,6 +14,7 @@ and anything an agent runs can be opened on the page.
     python plugins/virtual_human/backend.py runs
     python plugins/virtual_human/backend.py read <run_id>
     python plugins/virtual_human/backend.py judge <run_id>
+    python plugins/virtual_human/backend.py disease
     python plugins/virtual_human/backend.py diff <run_a> <run_b>
 """
 from __future__ import annotations
@@ -27,7 +28,9 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from vh_core import diff as vh_diff            # noqa: E402
+from vh_core import disease as vh_disease      # noqa: E402
 from vh_core import judge as vh_judge          # noqa: E402
+from vh_core import judge_d as vh_judge_d      # noqa: E402
 from vh_core import judge_s as vh_judge_s      # noqa: E402
 from vh_core import presets as vh_presets      # noqa: E402
 from vh_core import runs as vh_runs            # noqa: E402
@@ -45,7 +48,7 @@ class VirtualHuman:
         if self.ctx is not None and hasattr(self.ctx, 'log'):
             self.ctx.log(msg)
 
-    # -- the six commands ---------------------------------------------------------
+    # -- the commands, each also an endpoint ---------------------------------------
 
     def endpoint_presets(self, inputs=None):
         return {'presets': vh_presets.listing()}
@@ -167,6 +170,58 @@ class VirtualHuman:
         (d / 'manifest.json').write_text(json.dumps(
             {'run_id': rid, 'identity': ident,
              'provenance': {'role': 'S group verdict over the sweeps it names'}},
+            ensure_ascii=False, indent=1), encoding='utf-8')
+        (d / 'verdict.json').write_text(json.dumps(out, ensure_ascii=False, indent=1),
+                                        encoding='utf-8')
+        (d / 'verdict.md').write_text(_human(out) + '\n', encoding='utf-8')
+        kept = _keep_verdict(rid, out, _human(out))
+        out['verdict_id'] = rid
+        out['dir'] = str(d)
+        if kept:
+            out['kept_at'] = str(kept)
+        return out
+
+    def endpoint_disease(self, inputs):
+        """Run the disease courses of the D cards and judge them (R3)."""
+        inputs = inputs or {}
+        spec = {c['id']: c for c in vh_judge.load_spec('d')}
+        which = inputs.get('cards') or sorted(spec)
+        sex = inputs.get('sex') or 'male'
+        step = float(inputs.get('step_days') or 1.0)
+        verdicts, runs_made = [], []
+        for cid in which:
+            card = spec.get(cid)
+            if not card:
+                continue
+            self._log(f"virtual human: the course of {cid} {card.get('name')}")
+            try:
+                run = vh_disease.run_card(card, sex=sex, step_days=step,
+                                          days=inputs.get('days'))
+            except Exception as e:
+                verdicts.append(vh_judge_d.not_run(card, {'why': f'the course failed to run: {e}'}))
+                continue
+            if not run.get('executable'):
+                verdicts.append(vh_judge_d.not_run(card, run))
+                continue
+            series = vh_runs.series(run['run_id'])
+            v = vh_judge_d.judge_card(card, run, series, step_days=step)
+            v['systems'] = list((run.get('identity') or {}).get('systems') or [])
+            verdicts.append(v)
+            runs_made.append(run)
+        out = vh_judge_d.summarize(verdicts)
+        out['sex'] = sex
+        # Like the S verdict, a D verdict is about a set of runs, so it lands as one.
+        ident = {'kind': 'd_group', 'sex': sex, 'cards': list(which),
+                 'courses': [r['run_id'] for r in runs_made], 'step_days': step,
+                 'engine_commit': (runs_made[0]['identity'].get('engine_commit') if runs_made else None),
+                 'models_commit': (runs_made[0]['identity'].get('models_commit') if runs_made else None),
+                 'vh_core': vh_runs.VH_CORE_VERSION}
+        rid = vh_runs.run_id({**ident, 'preset': f'd_group_{sex}'})
+        d = vh_runs.runs_root() / rid
+        d.mkdir(parents=True, exist_ok=True)
+        (d / 'manifest.json').write_text(json.dumps(
+            {'run_id': rid, 'identity': ident,
+             'provenance': {'role': 'D group verdict over the courses it names'}},
             ensure_ascii=False, indent=1), encoding='utf-8')
         (d / 'verdict.json').write_text(json.dumps(out, ensure_ascii=False, indent=1),
                                         encoding='utf-8')
@@ -329,6 +384,75 @@ def _human(o) -> str:
                          f"want {r.get('direction_expected')}, saw {r.get('direction_seen')}, "
                          f"span {r.get('span', 0):.4g} vs bound {r.get('mdd')}  {why}")
         return '\n'.join(L)
+    if o.get('group') == 'D':
+        t = o['tiers']
+        L = [f"D group, reference individual {o.get('sex')}: {o['status']} on the counted tier"]
+        for tier, label in (('counted', 'counted toward the requirement'),
+                            ('recorded', 'recorded only, the cards that stand for a hole '
+                                         'in the treatment side')):
+            x, c = t[tier], t[tier]['counts']
+            L.append(f"  {label} — {x['n_cards']} card(s) {', '.join(x['cards'])}: "
+                     f"{c['pass']} pass, {c['fail']} fail, {c['gap']} cannot be judged")
+            if x['cards_failing']:
+                L.append(f"    failing: {', '.join(x['cards_failing'])}")
+            if x['cards_not_run']:
+                L.append(f"    not run: {', '.join(x['cards_not_run'])}")
+        for v in o['cards']:
+            head = (f"\n  {v['card']} {v['name']} [{v['protocol']}] "
+                    f"{'counted' if v['counts_toward_pass'] else 'recorded only'}: {v['status']}")
+            L.append(head)
+            if v.get('why'):
+                L.append(f"    not run: {v['why']}")
+                continue
+            for ph in v.get('phases') or []:
+                w = ph['window']
+                if w.get('lo') is None:
+                    L.append(f"    {ph['phase']:12s} never happens: {w.get('why')}")
+                else:
+                    how = (f"day {w['days'][0]:g} to {w['days'][1]:g} of arm {w['plan']}"
+                           if w['by'] == 'day' else
+                           f"arm {w['plan']}, day {w['days'][0]:g} to {w['days'][1]:g}, "
+                           f"where {w.get('defined_by')} is in {w.get('band')}")
+                    L.append(f"    {ph['phase']:12s} {how}")
+            for c in (v.get('cells') or []) + (v.get('withdrawal_cells') or []):
+                if c['status'] == 'gap':
+                    L.append(f"      {c['phase']:10s} {str(c['var'])[:24]:24s} cannot judge: {c.get('note')}")
+                    continue
+                band = f"{c.get('lo')} to {c.get('hi')}"
+                saw = (f"{c.get('window_min'):.4g} to {c.get('window_max'):.4g}"
+                       if c.get('window_min') is not None else '?')
+                mark = 'pass' if c['status'] == 'pass' else f"FAIL by {c.get('over'):.4g}"
+                if c.get('late_by_days') is not None:
+                    mark += (f", but reaches it on day {c['reaches_it_on_day']:g} "
+                             f"({c['late_by_days']:+g} d): the size is right, the timing is not")
+                L.append(f"      {c['phase']:10s} {str(c['var'])[:24]:24s} {c['criterion'][:14]:14s} "
+                         f"want {band:22s} saw {saw:22s} {mark}")
+            slow = [t for t in (v.get('timing') or []) if t.get('moved')]
+            if slow:
+                L.append(f"      time to peak and half-life of arm {v.get('timing_arm')} "
+                         "(reported, not counted):")
+                for t in slow:
+                    hl = (f"half-life {t['half_life_days']:g} d" if t.get('half_life_days') is not None
+                          else 'still over half its peak departure at the end of the run')
+                    L.append(f"        {t['var'][:24]:24s} peak on day {t['peak_day']:g}, "
+                             f"departure {t['peak_departure']:+.4g}, {hl}")
+            for r in v.get('recovery') or []:
+                if not r.get('measured'):
+                    L.append(f"      recovery   {str(r['var'])[:24]:24s} {r['why']}")
+                    continue
+                if r.get('never_left_the_band'):
+                    back = (f"never left the {int(r['band'] * 100)}% band at all — the illness "
+                            f"moved it by {r.get('departure_at_withdrawal', 0) * 100:.2g}%, so "
+                            'there was nothing to come back from')
+                elif r.get('came_back_on_day'):
+                    back = (f"came within {int(r['band'] * 100)}% of the empty arm on day "
+                            f"{r['came_back_on_day']:g}")
+                else:
+                    back = f"never came within {int(r['band'] * 100)}% of the empty arm"
+                L.append(f"      recovery   {str(r['var'])[:24]:24s} {r['at_withdrawal']:.4g} "
+                         f"at withdrawal -> {r['end']:.4g}; {back} "
+                         f"(the band is the report's reading, not the card's)")
+        return '\n'.join(L)
     if 'requirements' in o:
         return verdict_markdown(o)
     if 'readouts' in o and 'identity' in o:
@@ -407,6 +531,11 @@ def main(argv=None):
     p.add_argument('--step-days', type=float, dest='step_days', default=1.0)
     p.add_argument('--per-side', type=int, dest='per_side', default=4,
                    help='amplitudes between the reference value and each end')
+    p = sub.add_parser('disease', help='run the courses of the D cards and judge them (R3)')
+    p.add_argument('cards', nargs='*', help='card ids, e.g. D01 D03; default every card')
+    p.add_argument('--sex', default='male')
+    p.add_argument('--days', type=int, help='override the horizon the cards imply')
+    p.add_argument('--step-days', type=float, dest='step_days', default=1.0)
     p = sub.add_parser('diff', help='compare two runs, in numbers and in judgement')
     p.add_argument('a')
     p.add_argument('b')
@@ -431,6 +560,9 @@ def main(argv=None):
         elif a.cmd == 'sweep':
             out = vh.endpoint_sweep({'cards': a.cards, 'sex': a.sex, 'days': a.days,
                                      'step_days': a.step_days, 'per_side': a.per_side})
+        elif a.cmd == 'disease':
+            out = vh.endpoint_disease({'cards': a.cards, 'sex': a.sex, 'days': a.days,
+                                       'step_days': a.step_days})
         elif a.cmd == 'judge':
             out = vh.endpoint_judge({'run_id': a.run_id, 'plan': a.plan, 'sex': a.sex})
         else:

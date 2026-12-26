@@ -1,7 +1,7 @@
 # 0187 — The Virtual Human Tool: Presets, Runs and Verdicts
 
 **Date**: 2026-12-26
-**Status**: 🚧 partially implemented — the core, the command line and the P and S group judges; the page and the D group pending
+**Status**: 🚧 partially implemented — the core, the command line and the P, S and D group judges; the page pending
 **Builds on**: ADR 0185 (one core, three shells), ADR 0186 of the model library (acceptance criteria)
 
 ---
@@ -66,6 +66,49 @@ compared: the largest magnitude for an absolute bound, the end of the window for
 ratio. A check judged from the end value alone would silently collapse a sum to a
 single step. A check whose expectation is prose rather than an expression is reported
 as a gap naming the prose, never as a pass.
+
+**12. A phase of a disease card is passed by reaching its interval or by ending inside
+it, and which one is the phase's own definition.** The expectation file dates onset at
+the first crossing of the diagnostic threshold and peak at the worst point of the
+untreated course, so both are reached: any day of the window inside the interval is
+enough, and asking a peak to hold for its whole window would fail a body for
+recovering. Resolution is the outcome of the natural course and chronic is a steady
+state, so both are held: the value at the end of the window is what is judged.
+Reaching, used everywhere, passes a readout for crossing an interval on its way past.
+
+**13. A phase the card dates by a state rather than by a day is one day, not a
+stretch.** A stage of chronic kidney disease is where the filtration rate is, a
+subclinical thyroid is where the severity input is. The defining readout is the first
+one of the phase that has an absolute interval **and that the components actually
+have**; the day is the first day inside the interval for onset, the day of largest
+departure from the empty arm for peak, and the last for a held phase. Taking the whole
+stretch instead passes a card for passing through: the thyroid peak holds its defining
+interval for 1821 days, over which the body gains 26 kg, and so goes through the 2 to
+5 kg the card asks of water retention. Taking a defining readout the body does not
+have — the thyroid card opens with thyrotropin — leaves the phase unjudged and reports
+it as never happening, which says nothing about the body.
+
+**14. Taking a perturbation away is written down, not left to the end of a segment.**
+A plan segment that runs out does not put its input back: the engine holds the last
+level it was given. Every dose arm therefore ends with a segment that sets the input
+to the body's own reference value. Without it a five-day exposure ran for the whole
+course and the acute infection card was judged for not clearing an infection it was
+still being given.
+
+**15. A disease verdict reports time to peak, half-life and recovery time, and counts
+none of them.** A readout can be the right size at the wrong time, and an interval
+judged inside a phase window cannot see that; where a failing cell does reach its
+interval on a later day, the verdict says that the size is right and the timing is
+not. The acute infection card asks for the peak time and half-life of C-reactive
+protein outright. Recovery time needs a band that no card states, so the band is the
+report's own and is labelled as such wherever it appears; a readout the illness never
+moved is reported as never having left, not as having recovered at once.
+
+**16. The two tiers of the D group are summed apart.** Six of the nine cards carry
+`counts_toward_pass: false`, standing for a hole in the treatment side — no drug input
+exists for them — and the expectation file says to record them separately. One total
+over all nine would either fail the requirement for a hole already known, or hide the
+hole; the requirement reads the counted tier and the verdict prints both.
 
 ## Consequences
 

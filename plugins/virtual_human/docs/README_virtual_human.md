@@ -107,11 +107,50 @@ Three things it does that are easy to get wrong.
   the verdict marks those cards, because a cell whose mechanism needs the coupling has
   not been judged by that run.
 
+## Illness, and the D group
+
+    python plugins/virtual_human/backend.py disease              # every card, about 3 s
+    python plugins/virtual_human/backend.py disease D01 D03      # a few cards
+    python plugins/virtual_human/backend.py disease --sex female
+
+A D card is a course, not a reading. `disease` brings the body to the state the card
+describes and watches it through the phases the card names:
+
+- One run per card. Inside it, one arm per dose — a card gives a dose per clinical
+  severity — plus an empty arm, plus, where the card names several inputs that go
+  together, one arm that applies them at once. The dehydration card wants unsafe water
+  and too little of it at the same time, and either alone is not the card.
+- A dose is the value the input is held at, not an increment, and every arm ends with
+  a segment putting the input back at the body's reference value. A segment that
+  merely runs out leaves the engine holding the last level it was given, which once
+  meant a five-day exposure ran for the whole course.
+- A phase dated by a day is that stretch of the main arm. A phase the card dates by a
+  state — a stage of kidney disease is where the filtration rate is — is one day of
+  it: the first day inside the defining interval for onset, the day of largest
+  departure from the empty arm for peak, the last day for a held phase.
+- Onset and peak are passed by reaching their interval, resolution and chronic by
+  ending inside it. That is how the expectation file defines the four phases.
+- `baseline_delta` and `rel_change` are measured against the empty arm on the same
+  day, which subtracts the drift of an ageing body with it, and against the moment of
+  withdrawal once the perturbation is taken away.
+- A failing cell that does reach its interval on a later day says so, because the size
+  being right and the timing being wrong calls for a different fix than the size being
+  wrong.
+- Time to peak, half-life and recovery time are reported and count toward nothing. The
+  recovery band is the report's own reading, not any card's, and is labelled so.
+- The cards that carry `counts_toward_pass: false` are summed apart from the rest. They
+  stand for a hole in the treatment side, not for a failure of the body.
+
+The verdict lands as `d_group_<sex>_<date>_<hash>/`, naming the courses it rests on.
+
 ## What is not here yet
 
 - The page. The order of work (ADR 0187) is the core and the command line first.
-- The D group: staged courses, the two-stage protocol for chronic illness of ADR 0186
-  point 11, and withdrawal.
+- The two-stage protocol for chronic illness (ADR 0186 point 11), which four D cards
+  need: they set their target in prose — "raised until BMI 33, reached in the second
+  year, then held" — so `disease` reports them as not run rather than approximating.
+  Running the protocol means a bisection for the gaining intake and a Newton iteration
+  for the maintenance one, and a target the code can read.
 - Of the S criteria: the step-size comparison (1 day against 7), the energy-neutral
   compensation for the exercise inputs, the extreme-robustness run an order of
   magnitude outside the bounds, and the audit of saturation points across equations.

@@ -183,3 +183,112 @@ def test_sweeping_one_input_judges_its_card(tmp_runs):
     assert bp and bp[0]['direction_expected'] == 'up'
     assert bp[0]['status'] in ('pass', 'fail')
     assert bp[0].get('direction_seen') == 'up', 'more sodium raises blood pressure'
+
+
+# -- the D group ----------------------------------------------------------------
+
+@needs_spec
+def test_a_dose_arm_puts_its_input_back_when_the_dose_ends(tmp_runs):
+    """A plan segment that runs out does not put its input back — the engine holds the
+    last level — so a five-day exposure went on for the whole run and the acute
+    infection card was judged for not clearing an infection it was still being given."""
+    from vh_core import disease, judge as vh_judge
+    card = {c['id']: c for c in vh_judge.load_spec('d')}['D01']
+    run = disease.run_card(card, root=tmp_runs, days=14)
+    assert run['executable']
+    segs = {p['id']: p['segs'] for p in run['identity']['plans']}
+    arm = segs['pathogen_challenge@0']['pathogen_challenge']
+    assert len(arm) == 2, 'the dose, and then the withdrawal'
+    assert arm[0][1] == 5 and arm[1][0] == 6 and arm[1][1] == 14
+    assert arm[1][2] == run['identity']['disease']['withdrawn_to']['pathogen_challenge']
+
+
+@needs_spec
+def test_a_card_whose_protocol_is_prose_is_not_run_and_says_so(tmp_runs):
+    """Four cards set their target in prose — "raised until BMI 33" — and a target no
+    code can read is a protocol no code can run. Running something else and calling it
+    the card would be the one unacceptable answer."""
+    from vh_core import disease, judge as vh_judge
+    spec = {c['id']: c for c in vh_judge.load_spec('d')}
+    out = disease.run_card(spec['D06'], root=tmp_runs)
+    assert out['executable'] is False and out['protocol'] == 'two_stage'
+    assert 'prose' in out['why']
+    v = __import__('vh_core.judge_d', fromlist=['x']).not_run(spec['D06'], out)
+    assert v['status'] == 'not run' and v['counts']['pass'] == 0
+    assert v['counts']['gap'] > 0, 'the cells are counted as unjudged, not as absent'
+
+
+@needs_spec
+def test_a_phase_dated_by_a_state_is_one_day_not_a_stretch(tmp_runs):
+    """The thyroid peak holds its defining interval for 1821 days, over which the body
+    gains 26 kg; taking the whole stretch passes the card's 2-to-5 kg cell for passing
+    through it. Each phase of the expectation file names one day, so one day is used."""
+    from vh_core import disease, judge as vh_judge, judge_d, runs as vh_runs
+    card = {c['id']: c for c in vh_judge.load_spec('d')}['D08']
+    run = disease.run_card(card, root=tmp_runs, days=400)
+    series = vh_runs.series(run['run_id'], root=tmp_runs)
+    v = judge_d.judge_card(card, run, series)
+    peak = [p for p in v['phases'] if p['phase'] == 'peak'][0]
+    assert peak['window']['by'] == 'readout'
+    assert peak['window']['hi'] - peak['window']['lo'] == 1, 'a state is a day, not a stretch'
+    assert peak['window']['picked'] == 'the worst day of the phase'
+
+
+@needs_spec
+def test_the_defining_readout_must_be_one_the_body_has(tmp_runs):
+    """The thyroid card opens its subclinical phase with thyrotropin, which the body
+    does not carry. Taking that as the definition left the whole phase unjudged and
+    reported it as "this phase never happens", which says nothing about the body."""
+    from vh_core import disease, judge as vh_judge, judge_d, runs as vh_runs
+    card = {c['id']: c for c in vh_judge.load_spec('d')}['D08']
+    run = disease.run_card(card, root=tmp_runs, days=400)
+    series = vh_runs.series(run['run_id'], root=tmp_runs)
+    v = judge_d.judge_card(card, run, series)
+    onset = [p for p in v['phases'] if p['phase'] == 'onset'][0]
+    assert onset['window']['lo'] is not None, 'the phase does happen'
+    assert onset['window']['defined_by'] == 't3_level', 'not the readout the body lacks'
+
+
+@needs_spec
+def test_a_resolution_phase_is_held_not_merely_reached(tmp_runs):
+    """C-reactive protein ran from 6 to 93 over the resolution window of the acute
+    infection card, climbing, and passed "down below 10 by day 10 to 14" because it had
+    been below 10 on the window's first day. Resolution is judged at the end."""
+    from vh_core import judge_d
+    assert 'resolution' in judge_d.HELD and 'chronic' in judge_d.HELD
+    assert 'peak' in judge_d.REACHED and 'onset' in judge_d.REACHED
+    series = {'arm': {'x': [1.0, 50.0, 99.0]}, 'ref': {'x': [1.0, 1.0, 1.0]}}
+    win = {'plan': 'arm', 'lo': 0, 'hi': 3, 'by': 'day', 'days': [1.0, 3.0]}
+    held = judge_d._cell({'var': 'x', 'lo': 0.0, 'hi': 10.0}, 'D', 'resolution', win, series, 1.0)
+    reached = judge_d._cell({'var': 'x', 'lo': 0.0, 'hi': 10.0}, 'D', 'peak', win, series, 1.0)
+    assert held['status'] == 'fail' and reached['status'] == 'pass'
+    assert held['read_as'].startswith('held')
+
+
+@needs_spec
+def test_a_failing_cell_says_whether_the_size_or_the_timing_is_wrong(tmp_runs):
+    """The two ways a disease cell fails call for quite different fixes, and a verdict
+    that does not tell them apart sends the next round after the wrong one."""
+    from vh_core import judge_d
+    series = {'arm': {'x': [1.0, 2.0, 70.0, 120.0]}, 'ref': {'x': [1.0] * 4}}
+    win = {'plan': 'arm', 'lo': 0, 'hi': 2, 'by': 'day', 'days': [1.0, 2.0]}
+    row = judge_d._cell({'var': 'x', 'lo': 60.0, 'hi': 80.0}, 'D', 'peak', win, series, 1.0)
+    assert row['status'] == 'fail'
+    assert row['reaches_it_on_day'] == 3.0 and row['late_by_days'] == 1.0
+    assert 'the size is inside the interval' in row['why']
+
+
+@needs_spec
+def test_the_counted_and_recorded_tiers_are_summed_apart(tmp_runs):
+    """Six of the nine cards stand for a hole in the treatment side and the expectation
+    file says to record them apart. One total over all nine would either fail the
+    requirement for a hole already known, or hide it."""
+    from vh_core import judge_d
+    rows = [{'card': 'D01', 'counts_toward_pass': True, 'status': 'fail',
+             'counts': {'pass': 4, 'fail': 9, 'marginal': 0, 'gap': 1, 'no_interval': 0}},
+            {'card': 'D09', 'counts_toward_pass': False, 'status': 'fail',
+             'counts': {'pass': 0, 'fail': 9, 'marginal': 0, 'gap': 5, 'no_interval': 0}}]
+    out = judge_d.summarize(rows)
+    assert out['tiers']['counted']['cards'] == ['D01']
+    assert out['tiers']['recorded']['cards'] == ['D09']
+    assert out['counts']['fail'] == 9, 'the requirement reads the counted tier only'

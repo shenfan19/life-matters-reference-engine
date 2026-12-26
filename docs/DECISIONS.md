@@ -74,7 +74,7 @@
 | [0159](decisions/0159-2026-10-15_sim_plugin-tree-filter-body-map-and-multi-model-graph.md) | **Plugins that filter the model tree and switch views, the Body Map, a multi-model VE Graph and a searchable list view: the tree can be filtered by a plugin, and the model tree search works in every view** | ⭐ | Done |
 | [0160](decisions/0160-2026-10-17_sim_deep-links-to-model-and-tab.md) | **Deep links to a model, a tab and a plugin view: the address follows what is open, so a link opens a model on a tab or a plugin with its ticked models, with no router library and no server change** | ⭐ | Done |
 | [0185](decisions/0185-2026-12-25_sim_virtual-human-one-core-three-shells.md) | **The virtual human: the body only in the model library, one core and three sibling shells, a plugin command line instead of a layer over the sim CLI, indicators as the pack's acceptance scenarios** | ⭐⭐ | Decided |
-| [0187](decisions/0187-2026-12-26_sim_virtual-human-presets-runs-verdicts.md) | **The virtual human tool: preset, run and verdict as three objects; the page reads a run instead of simulating; the run directory and `run_id` as a contract; six commands that are also endpoints; P and D accepted on every pack build, S as a separate run** | ⭐⭐ | Core, command line, the P and S group judges done |
+| [0187](decisions/0187-2026-12-26_sim_virtual-human-presets-runs-verdicts.md) | **The virtual human tool: preset, run and verdict as three objects; the page reads a run instead of simulating; the run directory and `run_id` as a contract; six commands that are also endpoints; P and D accepted on every pack build, S as a separate run** | ⭐⭐ | Core, command line, the P, S and D group judges done |
 
 ---
 
