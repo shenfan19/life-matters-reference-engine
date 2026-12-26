@@ -1,6 +1,6 @@
 id: virtual_human
 name: Virtual Human
-version: '0.5.0'
+version: '0.5.1'
 contract_version: 2
 description: >-
   Runs the virtual human of the model library from a preset, lands every simulation

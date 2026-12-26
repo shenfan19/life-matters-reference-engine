@@ -162,6 +162,17 @@ this is checked rather than assumed. And whether any of them is a partial run: a
 over two of the S group's twenty-nine inputs is a debugging run, and the first time
 `status` ran it was reporting exactly that as R2 PASS.
 
+**22a. A verdict carries the commits itself, not only its run manifest.** Point 22 was
+implemented over the manifest, which is right for `status` and wrong for everything
+else: the verdict is the file that gets copied into the project's home and read on
+another machine, where the manifest is not. Only the P verdict carried the commits; the
+S and D verdicts named none in their json and had no such line in their reports, so the
+copy in the home could not say what it was a verdict about, while `status` looked
+correct throughout because it reads the manifest. One stamp now writes the engine
+commit, the library commit, the core version and the verdict's own id into all three.
+Where there is no checkout to read a commit from, none is claimed, rather than writing
+null into the field that names the body.
+
 **23. The page reads artifacts and runs nothing of its own.** It shows the three
 requirements, the detail of whichever group is picked — the resting panel with its
 expected interval and its distance from it, the sensitivity cards with the readouts

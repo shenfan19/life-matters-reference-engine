@@ -480,3 +480,83 @@ def test_status_answers_for_all_three_requirements_at_once(tmp_runs, monkeypatch
     assert all(r['status'] == 'not run' for r in out['requirements']), 'nothing has been run'
     assert out['coherent'] is True and out['why_not_coherent'] is None
     assert vh_status.WHOLE == {'S': 29, 'D': 9}, 'what a whole verdict of each group covers'
+
+
+def _backend_module():
+    """Load the plugin backend under a name of its own.
+
+    Several plugins have a backend.py, so a plain `import backend` picks whichever one
+    got there first and the test passes or fails by import order.
+    """
+    import importlib.util
+    import pathlib
+    p = pathlib.Path(__file__).resolve().parents[2] / 'plugins/virtual_human/backend.py'
+    spec = importlib.util.spec_from_file_location('vh_backend_under_test', p)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_a_verdict_says_which_body_it_was_made_against():
+    """The manifest carries the commits, but the verdict is the file that gets copied
+    into the project's home and read on another machine, where the manifest is not. The
+    S and D verdicts were written without them for three versions: `status` looked right
+    only because it reads the manifest, and the copy in the home could not say what it
+    was a verdict about (ADR 0187 point 22)."""
+    stamp = _backend_module()._stamp
+    ident = {'engine_commit': 'abc1234', 'models_commit': 'def5678', 'vh_core': '0.5.0',
+             'kind': 's_group'}
+    out = stamp({'counts': {'pass': 1}}, ident, 's_group_male_2026-01-01_aaaaaaaa')
+    assert out['engine_commit'] == 'abc1234' and out['models_commit'] == 'def5678'
+    assert out['vh_core'] == '0.5.0'
+    assert out['verdict_id'] == 's_group_male_2026-01-01_aaaaaaaa', 'and it names itself'
+    assert out['counts'] == {'pass': 1}, 'without disturbing the verdict itself'
+
+
+def test_a_verdict_is_not_stamped_with_a_commit_nobody_knows():
+    """Outside a checkout there is no commit to record, and `null` written into the
+    field would read as a verdict that names its body and names it as nothing."""
+    out = _backend_module()._stamp({}, {'engine_commit': None, 'models_commit': None},
+                                   'd_group_male_2026-01-01_bbbbbbbb')
+    assert 'engine_commit' not in out and 'models_commit' not in out
+    assert out['verdict_id'] == 'd_group_male_2026-01-01_bbbbbbbb'
+
+
+def _s_verdict(**over):
+    """The shape judge_s.summarize returns, cut down to what the report reads."""
+    return {'group': 'S', 'sex': 'male', 'counts': {'pass': 26, 'fail': 3, 'gap': 0},
+            'cells': {'pass': 77, 'fail': 29, 'gap': 2, 'no_bound': 3},
+            'checks': [], 'dead_inputs': [], 'reversals': [], 'skipped': [],
+            'uncoupled': [],
+            'dead_readouts': {'n_dead': 0, 'dead': [], 'judged': True,
+                              'n_readouts': 143, 'inputs_swept': 29, 'threshold': 6},
+            **over}
+
+
+def _d_verdict(**over):
+    tier = {'n_cards': 3, 'counts': {'pass': 20, 'fail': 12, 'marginal': 0, 'gap': 7,
+                                    'no_interval': 0},
+            'judged': 32, 'cards_failing': ['D01'], 'phases_never_reached': {},
+            'cards_not_run': [], 'cards': ['D01', 'D03', 'D08']}
+    return {'group': 'D', 'sex': 'male', 'status': 'fail', 'n': 9, 'judged': 32,
+            'counts': tier['counts'], 'cards': [], 'skipped': [],
+            'tiers': {'counted': tier, 'recorded': dict(tier, cards_failing=[])}, **over}
+
+
+def test_the_readable_verdict_of_every_group_says_which_body_it_is_about():
+    """The json is for agents and the markdown is for people, and the markdown is what
+    gets read in the project's home. The S and D markdown had no such line at all."""
+    human = _backend_module()._human
+    body = {'engine_commit': 'abc1234', 'models_commit': 'def5678', 'vh_core': '0.5.0'}
+    for name, o in (('S', _s_verdict(**body)), ('D', _d_verdict(**body))):
+        text = human(o)
+        assert 'engine abc1234' in text, f'the {name} verdict does not name its engine'
+        assert 'model library def5678' in text, f'the {name} verdict names no library'
+        assert 'vh_core 0.5.0' in text
+
+
+def test_a_verdict_made_outside_a_checkout_claims_no_commit():
+    """Rather than printing the word None where a commit belongs."""
+    text = _backend_module()._human(_s_verdict())
+    assert 'engine' not in text.split('\n')[0]
+    assert 'None' not in text

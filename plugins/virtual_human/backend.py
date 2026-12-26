@@ -102,10 +102,8 @@ class VirtualHuman:
         series = vh_runs.series(rid, plan=plan)
         groups = {'P': vh_judge.judge_p(panel, sex, baseline=baseline,
                                         series=series, step_days=step)}
-        verdict = {'run_id': rid, 'plan': plan, 'sex': sex, 'groups': groups,
-                   'baseline_run': base['run_id'],
-                   'engine_commit': ident.get('engine_commit'),
-                   'models_commit': ident.get('models_commit')}
+        verdict = _stamp({'run_id': rid, 'plan': plan, 'sex': sex, 'groups': groups,
+                          'baseline_run': base['run_id']}, ident, rid)
         verdict['requirements'] = vh_judge.requirement_lines(verdict)
         verdict['checks'] = [c for g in groups.values() for c in g['checks']]
         d = pathlib.Path(r['dir'])
@@ -178,11 +176,11 @@ class VirtualHuman:
              'provenance': {'role': 'S group verdict over the sweeps it names',
                             'started_at': _now()}},
             ensure_ascii=False, indent=1), encoding='utf-8')
+        _stamp(out, ident, rid)
         (d / 'verdict.json').write_text(json.dumps(out, ensure_ascii=False, indent=1),
                                         encoding='utf-8')
         (d / 'verdict.md').write_text(_human(out) + '\n', encoding='utf-8')
         kept = _keep_verdict(rid, out, _human(out))
-        out['verdict_id'] = rid
         out['dir'] = str(d)
         if kept:
             out['kept_at'] = str(kept)
@@ -232,11 +230,11 @@ class VirtualHuman:
              'provenance': {'role': 'D group verdict over the courses it names',
                             'started_at': _now()}},
             ensure_ascii=False, indent=1), encoding='utf-8')
+        _stamp(out, ident, rid)
         (d / 'verdict.json').write_text(json.dumps(out, ensure_ascii=False, indent=1),
                                         encoding='utf-8')
         (d / 'verdict.md').write_text(_human(out) + '\n', encoding='utf-8')
         kept = _keep_verdict(rid, out, _human(out))
-        out['verdict_id'] = rid
         out['dir'] = str(d)
         if kept:
             out['kept_at'] = str(kept)
@@ -254,6 +252,22 @@ class VirtualHuman:
 
 def _now() -> str:
     return _dt.datetime.now().astimezone().isoformat(timespec='seconds')
+
+
+def _stamp(verdict: dict, ident: dict, rid: str) -> dict:
+    """Make a verdict say which body it was made against.
+
+    The run manifest carries the engine and library commits, but the verdict is the file
+    that gets copied into the project's home and read on another machine, where the
+    manifest is not. A verdict that cannot name its engine and library is not a verdict
+    about anything in particular (ADR 0187 point 22), and the S and D verdicts were
+    being written without them.
+    """
+    verdict['verdict_id'] = rid
+    for k in ('engine_commit', 'models_commit', 'vh_core'):
+        if ident.get(k) is not None:
+            verdict[k] = ident[k]
+    return verdict
 
 
 def _keep_verdict(rid: str, verdict: dict, md: str):
@@ -334,6 +348,19 @@ def _print(obj, raw: bool):
     print(_human(obj))
 
 
+def _body_line(o: dict) -> list:
+    """The one line that says which body a verdict is about.
+
+    The P verdict has carried this from the start; the S and D verdicts did not, so the
+    copy a person or an agent reads in the project's home could not say what it was a
+    verdict about (ADR 0187 point 22).
+    """
+    if not o.get('engine_commit'):
+        return []
+    core = f", vh_core {o['vh_core']}" if o.get('vh_core') else ''
+    return [f"  engine {o['engine_commit']}, model library {o['models_commit']}{core}"]
+
+
 def _human(o) -> str:
     if 'presets' in o:
         L = [f"{len(o['presets'])} preset(s):"]
@@ -356,7 +383,7 @@ def _human(o) -> str:
         return '\n'.join(L)
     if o.get('group') == 'S':
         c, cells = o['counts'], o['cells']
-        L = [f"S group, reference individual {o.get('sex')}: "
+        L = _body_line(o) + [f"S group, reference individual {o.get('sex')}: "
              f"{c['pass']} of {c['pass'] + c['fail'] + c['gap']} inputs pass "
              f"({c['fail']} fail, {c['gap']} cannot be judged)",
              f"  readout cells: {cells['pass']} pass, {cells['fail']} fail, "
@@ -399,7 +426,8 @@ def _human(o) -> str:
         return '\n'.join(L)
     if o.get('group') == 'D':
         t = o['tiers']
-        L = [f"D group, reference individual {o.get('sex')}: {o['status']} on the counted tier"]
+        L = _body_line(o) + [
+            f"D group, reference individual {o.get('sex')}: {o['status']} on the counted tier"]
         for tier, label in (('counted', 'counted toward the requirement'),
                             ('recorded', 'recorded only, the cards that stand for a hole '
                                          'in the treatment side')):
