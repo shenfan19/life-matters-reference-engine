@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Virtual Human</title>
+<style>
+:root{--bg:#fff;--panel:#fafafa;--text:#1f1f1f;--mute:#6b6b6b;--border:#d9d9d9;--primary:#1677ff;--pass:#389e0d;--fail:#cf1322;--warn:#d46b08;--gap:#8c8c8c;color-scheme:light;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+:root[data-theme="dark"]{--bg:#141414;--panel:#1b1b1b;--text:#f0f0f0;--mute:#a0a0a0;--border:#303030;--primary:#52c41a;--pass:#73d13d;--fail:#ff7875;--warn:#ffa940;--gap:#8c8c8c;color-scheme:dark}
+html,body{min-height:100%;background:var(--bg);color:var(--text)}
+body{box-sizing:border-box;margin:0;padding:16px 20px 40px;font:inherit}
+h1{font-size:19px;margin:0}h2{font-size:15px;margin:22px 0 8px}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.lede{color:var(--mute);margin:4px 0 0;max-width:72ch;font-size:13px}
+.tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+button{font:inherit;padding:5px 10px;border-radius:4px;cursor:pointer;border:1px solid var(--border);background:var(--bg);color:var(--text)}
+button:hover:not(:disabled){border-color:var(--primary)}button:disabled{opacity:.45;cursor:not-allowed}
+button.on{border-color:var(--primary);background:color-mix(in srgb,var(--primary),transparent 88%)}
+select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:5px 7px}
+.reqs{display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,1fr));gap:10px;margin:14px 0 0}
+.req{padding:11px 13px;border:1px solid var(--border);border-left-width:4px;border-radius:5px;background:var(--panel);cursor:pointer;text-align:left}
+.req:hover{border-color:var(--primary);border-left-color:inherit}
+.req.pass{border-left-color:var(--pass)}.req.fail{border-left-color:var(--fail)}
+.req.notrun,.req.notjudged{border-left-color:var(--gap)}
+.req .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.req .verdict{font-weight:700;font-size:15px}
+.req.pass .verdict{color:var(--pass)}.req.fail .verdict{color:var(--fail)}
+.req.notrun .verdict,.req.notjudged .verdict{color:var(--gap)}
+.req .label{font-size:12px;color:var(--mute);margin:3px 0 7px;line-height:1.45}
+.req .nums{display:flex;gap:10px;font:12px/1.5 Consolas,Menlo,monospace;flex-wrap:wrap}
+.req .src{margin-top:6px;font:11px/1.5 Consolas,Menlo,monospace;color:var(--mute);word-break:break-all}
+.note{margin:10px 0 0;padding:9px 11px;border-radius:4px;border:1px solid var(--warn);border-left:4px solid var(--warn);background:color-mix(in srgb,var(--warn),transparent 92%);color:var(--warn);font-size:13px;line-height:1.5}
+.note.bad{border-color:var(--fail);border-left-color:var(--fail);background:color-mix(in srgb,var(--fail),transparent 92%);color:var(--fail)}
+.note b{display:block;margin-bottom:2px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+th{position:sticky;top:0;background:var(--bg);font-weight:600;font-size:12px;color:var(--mute);z-index:1}
+td.n{text-align:right;font:12px Consolas,Menlo,monospace;white-space:nowrap}
+tr.fail td{background:color-mix(in srgb,var(--fail),transparent 94%)}
+tr.sub td:first-child{padding-left:20px}
+.s{font-weight:600;font-size:12px}.s.pass{color:var(--pass)}.s.fail{color:var(--fail)}
+.s.gap,.s.no_interval{color:var(--gap)}.s.marginal{color:var(--warn)}
+.why{color:var(--mute);font-size:12px;line-height:1.45}
+.scroll{max-height:62vh;overflow:auto;border:1px solid var(--border);border-radius:5px}
+.filters{display:flex;gap:6px;align-items:center;margin:0 0 8px;flex-wrap:wrap;font-size:12px;color:var(--mute)}
+.card{border:1px solid var(--border);border-radius:5px;margin:0 0 10px;background:var(--panel)}
+.card>summary{padding:9px 12px;cursor:pointer;font-weight:600;font-size:13px;list-style:none;display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.card>summary::-webkit-details-marker{display:none}
+.card>summary::before{content:"▸";color:var(--mute);margin-right:6px}
+.card[open]>summary::before{content:"▾"}
+.card .body{padding:0 12px 12px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;font:11px Consolas,Menlo,monospace;color:var(--mute)}
+.phase{font:12px Consolas,Menlo,monospace;color:var(--mute);padding:3px 0 3px 18px}
+.phase.missed{color:var(--fail)}
+.cardnote{font-size:12px;color:var(--warn);line-height:1.5;padding:4px 0 4px 18px}
+#status{white-space:pre-wrap;margin-top:14px;padding:9px 11px;background:var(--panel);border-radius:4px;font-size:13px}
+#status:empty{display:none}
+.empty{color:var(--mute);padding:18px;text-align:center;font-size:13px}
+svg{display:block;width:100%;height:210px}
+.plot{border:1px solid var(--border);border-radius:5px;padding:8px;background:var(--panel);margin-top:8px}
+.plot .ax{font:11px Consolas,Menlo,monospace;fill:var(--mute)}
+</style></head><body>
+<div class="head">
+  <div><h1 id="title">虚拟人</h1><p class="lede" id="lede"></p></div>
+  <div class="tools">
+    <select id="sex"><option value="male">male</option><option value="female">female</option></select>
+    <button id="refresh">刷新</button>
+    <button id="runP">跑 R1</button><button id="runS">跑 R2</button><button id="runD">跑 R3</button>
+  </div>
+</div>
+<div class="reqs" id="reqs"></div>
+<div id="notes"></div>
+<h2 id="detailHead">明细</h2>
+<div class="filters" id="filters"></div>
+<div id="detail"></div>
+<h2 id="runsHead">件</h2>
+<div id="runs"></div>
+<div id="status" role="status"></div>
+<script>
+const $=id=>document.getElementById(id);
+const state={lang:'zh-CN',sex:'male',status:null,group:'P',verdict:null,only:'all',runs:[],busy:false,series:null,plotVar:null,plotRun:null};
+const api=async(name,inputs={})=>{
+  const r=await fetch('/api/plugins/virtual_human/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({inputs})});
+  let b;try{b=await r.json()}catch(_){throw Error(`HTTP ${r.status}: ${r.statusText||'invalid server response'}`)}
+  if(!r.ok)throw Error(b.detail||b.error||JSON.stringify(b));
+  return b};
+const en=()=>state.lang.startsWith('en'),tr=(a,b)=>en()?a:b;
+const num=v=>v===null||v===undefined?'':typeof v==='number'?(Math.abs(v)>=1e5||(Math.abs(v)<1e-3&&v!==0)?v.toExponential(2):+v.toPrecision(5)+''):String(v);
+const esc=t=>{const d=document.createElement('div');d.textContent=t===null||t===undefined?'':String(t);return d.innerHTML};
+function say(s,bad){$('status').textContent=s||'';$('status').style.color=bad?'var(--fail)':''}
+
+// ---- the three requirements, read from one place (ADR 0187) ----
+const REQ_LABEL={P:[ 'resting physiology and perturbation discipline','静息生理与扰动偏差'],
+                 S:['robustness and clear change','鲁棒性与明确变化性'],
+                 D:['medically recognisable change under illness','疾病期的医学符合性']};
+const CMD={P:['run + judge','run + judge'],S:['sweep','sweep'],D:['disease','disease']};
+function renderReqs(){
+  const root=$('reqs');root.replaceChildren();
+  if(!state.status)return;
+  for(const r of state.status.requirements){
+    const cls=r.status==='not run'?'notrun':r.status==='not judged'?'notjudged':r.status;
+    const b=document.createElement('button');b.className='req '+cls;
+    const c=r.counts||{};
+    const top=`<div class="top"><span><b>${r.requirement}</b> <span class="why">(${r.group})</span></span>`+
+      `<span class="verdict">${r.status==='not run'?tr('not run','未跑'):r.status==='not judged'?tr('not judged','判不了'):r.status==='pass'?tr('PASS','通过'):tr('FAIL','不过')}</span></div>`;
+    const label=`<div class="label">${esc(tr(REQ_LABEL[r.group][0],REQ_LABEL[r.group][1]))}</div>`;
+    const nums=r.status==='not run'?`<div class="nums"><span class="why">${tr('run','跑')} <code>${CMD[r.group][0]}</code></span></div>`:
+      `<div class="nums"><span class="s pass">${c.pass||0} ${tr('pass','过')}</span>`+
+      `<span class="s fail">${c.fail||0} ${tr('fail','不过')}</span>`+
+      `<span class="s gap">${c.gap||0} ${tr('cannot judge','判不了')}</span>`+
+      (r.of?`<span class="why">${r.covers}/${r.of} ${tr('cards','卡')}</span>`:'')+`</div>`;
+    const src=r.verdict_id?`<div class="src">${esc(r.verdict_id)}<br>engine ${esc(r.engine_commit)} · models ${esc(r.models_commit)}</div>`:'';
+    b.innerHTML=top+label+nums+src;
+    b.onclick=()=>{state.group=r.group;loadVerdict().catch(e=>say(e.message,true))};
+    if(state.group===r.group)b.classList.add('on');
+    root.append(b)}
+}
+function renderNotes(){
+  const root=$('notes');root.replaceChildren();const s=state.status;if(!s)return;
+  if(!s.coherent){
+    const d=document.createElement('div');d.className='note bad';
+    d.innerHTML=`<b>${tr('The three verdicts are not about the same body','三份判定不是对同一版身体做的')}</b>`+
+      esc(tr(s.why_not_coherent,'三组判定来自不同的引擎与模型库提交：'+
+        Object.entries(s.commits||{}).map(([g,c])=>`${g} engine ${c.engine} models ${c.models}`).join('；')+
+        '。每一份对它跑的那版身体都是真的，但不能加在一起看。重跑旧的那几份。'));
+    root.append(d)}
+  for(const r of s.requirements)if(r.partial_note){
+    const d=document.createElement('div');d.className='note';
+    d.innerHTML=`<b>${r.requirement} ${tr('is a partial run','是局部运行')}</b>`+
+      esc(tr(r.partial_note,`这份判定只覆盖了 ${r.covers} 张卡（全组 ${r.of} 张），是局部运行，不是身体的状态。`));
+    root.append(d)}
+}
+
+// ---- the detail of one group, read off its verdict artifact ----
+async function loadVerdict(){
+  const r=state.status&&state.status.groups[state.group];
+  if(!r||!r.verdict_id){state.verdict=null;renderReqs();renderDetail();return}
+  say(tr('Reading the verdict…','正在读取判定…'));
+  const got=await api('read',{run_id:r.verdict_id});
+  state.verdict=got.verdict||null;state.verdictRun=got;
+  say('');renderReqs();renderFilters();renderDetail();
+}
+function statusCell(st){return `<span class="s ${st}">${esc(st==='pass'?tr('pass','过'):st==='fail'?tr('fail','不过'):st==='marginal'?tr('marginal','擦边'):st==='gap'?tr('cannot judge','判不了'):st)}</span>`}
+function keep(st){return state.only==='all'||(state.only==='fail'&&st==='fail')||(state.only==='judged'&&(st==='pass'||st==='fail'||st==='marginal'))}
+function renderFilters(){
+  const root=$('filters');root.replaceChildren();
+  if(!state.verdict)return;
+  const label=document.createElement('span');label.textContent=tr('show','显示')+'：';root.append(label);
+  for(const [k,a,b] of [['all','everything','全部'],['fail','only what fails','只看不过'],['judged','only what was judged','只看判过的']]){
+    const btn=document.createElement('button');btn.textContent=tr(a,b);
+    if(state.only===k)btn.classList.add('on');
+    btn.onclick=()=>{state.only=k;renderFilters();renderDetail()};root.append(btn)}
+}
+function renderDetail(){
+  const root=$('detail');root.replaceChildren();
+  const v=state.verdict;
+  if(!v){const d=document.createElement('div');d.className='empty';
+    d.textContent=tr('No verdict for this requirement yet. Run it with the button above; the page reads the artifact it lands, it does not simulate.',
+                     '这条要求还没有判定。用上面的按钮跑一次；页面读它落下的件，自己不跑仿真。');
+    root.append(d);return}
+  root.append(state.group==='P'?tableP(v):state.group==='S'?tableS(v):cardsD(v));
+}
+function tableP(v){
+  const rows=(v.checks||[]).filter(c=>keep(c.status));
+  const t=document.createElement('div');t.className='scroll';
+  t.innerHTML=`<table><thead><tr><th>${tr('check','判定项')}</th><th>${tr('readout','读数')}</th>`+
+    `<th class="n">${tr('value','实测')}</th><th class="n">${tr('expected','期望')}</th>`+
+    `<th class="n">${tr('off by','差')}</th><th>${tr('verdict','结论')}</th></tr></thead><tbody>`+
+    rows.map(c=>{
+      const want=c.lo!==undefined&&c.lo!==null?`${num(c.lo)} … ${num(c.hi)}`:
+        c.rhs!==undefined&&c.rhs!==null?`= ${num(c.rhs)} ±${((c.rel_tol||0)*100).toFixed(1)}%`:
+        c.abs_max!==undefined&&c.abs_max!==null?`|·| ≤ ${num(c.abs_max)}`:
+        c.mdd?`±${num(c.mdd)}`:'';
+      const off=c.over!==undefined?num(c.over):c.rel_err!==undefined?(c.rel_err*100).toFixed(2)+'%':'';
+      const extra=[c.band_from?tr(`interval carried over from ${c.band_from}`,`区间沿用自${c.band_from==='male'?'男性':'女性'}`):'',
+                   c.note||''].filter(Boolean).join(' · ');
+      return `<tr class="${c.status==='fail'?'fail':''}"><td>${esc(c.id)}${extra?`<div class="why">${esc(extra)}</div>`:''}</td>`+
+        `<td><code>${esc(c.var||'')}</code></td><td class="n">${num(c.value)}</td>`+
+        `<td class="n">${esc(want)}</td><td class="n">${esc(off)}</td><td>${statusCell(c.status)}</td></tr>`}).join('')+
+    `</tbody></table>`;
+  if(!rows.length)t.innerHTML=`<div class="empty">${tr('nothing to show under this filter','这个筛选下没有行')}</div>`;
+  return t;
+}
+function tableS(v){
+  const out=document.createElement('div');
+  const dead=v.dead_readouts||{};
+  if(dead.judged===false||dead.n_dead){
+    const d=document.createElement('div');d.className='note';
+    d.innerHTML=`<b>${tr('dead readouts','死读数')}</b>`+esc(dead.judged===false?dead.note:
+      tr(`${dead.n_dead} readouts are moved by fewer than ${dead.threshold} of the inputs swept.`,
+         `${dead.n_dead} 个读数被少于 ${dead.threshold} 个输入推得动。`));
+    out.append(d)}
+  const rows=[];
+  for(const card of (v.checks||[])){
+    const bad=(card.readouts||[]).some(r=>r.status==='fail');
+    if(!keep(bad?'fail':'pass'))continue;
+    rows.push(`<tr class="${bad?'fail':''}"><td><b>${esc(card.id)}</b></td><td><code>${esc(card.input)}</code></td>`+
+      `<td class="n">${(card.readouts||[]).length}</td><td class="n">${(card.readouts||[]).filter(r=>r.status==='fail').length}</td>`+
+      `<td>${statusCell(card.status||(bad?'fail':'pass'))}</td></tr>`);
+    for(const r of (card.readouts||[]))if(r.status==='fail')
+      rows.push(`<tr class="sub"><td colspan="2"><code>${esc(r.var)}</code>`+
+        `<div class="why">${esc([r.why,r.direction_expected?tr(`wanted ${r.direction_expected}, saw ${r.direction_seen}`,`期望${r.direction_expected==='up'?'升':'降'}，实测${r.direction_seen==='up'?'升':r.direction_seen==='down'?'降':r.direction_seen}`):''].filter(Boolean).join(' · '))}</div></td>`+
+        `<td class="n">${num(r.span)}</td><td class="n">${num(r.mdd)}</td><td>${statusCell(r.status)}</td></tr>`)}
+  const t=document.createElement('div');t.className='scroll';
+  t.innerHTML=`<table><thead><tr><th>${tr('card','卡')}</th><th>${tr('input','输入')}</th>`+
+    `<th class="n">${tr('readouts / span','读数 / 幅度')}</th><th class="n">${tr('failing / bound','不过 / 下限')}</th>`+
+    `<th>${tr('verdict','结论')}</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+  out.append(t);return out;
+}
+function cardsD(v){
+  const out=document.createElement('div');
+  for(const tier of ['counted','recorded']){
+    const x=(v.tiers||{})[tier];if(!x||!x.n_cards)continue;
+    const h=document.createElement('div');h.className='filters';
+    h.innerHTML=`<b>${tr(tier==='counted'?'counted toward the requirement':'recorded only — these cards stand for a hole in the treatment side, not for a failure of the body',
+                         tier==='counted'?'计入通过线':'只登记不计入——这些卡代表诊疗面的缺口，不代表身体不行')}</b>`+
+      `<span>${x.n_cards} ${tr('cards','卡')} · ${x.counts.pass} ${tr('pass','过')} · ${x.counts.fail} ${tr('fail','不过')} · ${x.counts.gap} ${tr('cannot judge','判不了')}</span>`;
+    out.append(h);
+    for(const card of (v.cards||[])){
+      if(card.counts_toward_pass!==(tier==='counted'))continue;
+      if(!keep(card.status==='fail'?'fail':'pass'))continue;
+      const d=document.createElement('details');d.className='card';
+      const cells=(card.cells||[]).concat(card.withdrawal_cells||[]);
+      d.innerHTML=`<summary><span>${esc(card.card)} ${esc(card.name||'')} `+
+        `<span class="why">[${esc(card.protocol||'')}]</span></span>`+
+        `<span class="chips"><span class="s ${card.status==='fail'?'fail':card.status==='pass'?'pass':'gap'}">`+
+        `${esc(card.status==='pass'?tr('pass','过'):card.status==='fail'?tr('fail','不过'):card.status)}</span>`+
+        `<span>${(card.counts||{}).pass||0}/${(card.counts||{}).fail||0}/${(card.counts||{}).gap||0}</span></span></summary>`;
+      const body=document.createElement('div');body.className='body';
+      for(const n of (card.notes||[])){
+        const p=document.createElement('div');p.className='cardnote';p.textContent=n;body.append(p)}
+      for(const ph of (card.phases||[])){
+        const w=ph.window||{},missed=w.lo===null||w.lo===undefined;
+        const p=document.createElement('div');p.className='phase'+(missed?' missed':'');
+        p.textContent=missed?`${ph.phase}: ${w.why||tr('never happens','从未发生')}`:
+          w.by==='day'?`${ph.phase}: ${tr('day','第')} ${w.days[0]}–${w.days[1]} ${tr('of arm','天，arm')} ${w.plan}`:
+          `${ph.phase}: ${tr('arm','arm')} ${w.plan}, ${tr('day','第')} ${w.days[0]}, ${tr('where','按')} ${w.defined_by} ${tr('is in','落在')} ${(w.band||[]).map(num).join(' … ')}`;
+        body.append(p)}
+      if(card.why){const p=document.createElement('div');p.className='cardnote';p.textContent=tr('not run: ','未跑：')+card.why;body.append(p)}
+      const shown=cells.filter(c=>keep(c.status));
+      if(shown.length){
+        const t=document.createElement('table');
+        t.innerHTML=`<thead><tr><th>${tr('phase','期')}</th><th>${tr('readout','读数')}</th>`+
+          `<th class="n">${tr('expected','期望')}</th><th class="n">${tr('saw','实测')}</th>`+
+          `<th>${tr('verdict','结论')}</th></tr></thead><tbody>`+
+          shown.map(c=>{
+            const saw=c.window_min!==undefined?`${num(c.window_min)} … ${num(c.window_max)}`:'';
+            const why=c.why||(c.status==='gap'?c.note:'');
+            return `<tr class="${c.status==='fail'?'fail':''}"><td>${esc(c.phase)}</td>`+
+              `<td><code>${esc(c.var)}</code><div class="why">${esc(c.criterion||'')}${why?' · '+esc(why):''}</div></td>`+
+              `<td class="n">${esc(c.lo!==null&&c.lo!==undefined||c.hi!==null&&c.hi!==undefined?`${num(c.lo)} … ${num(c.hi)}`:'')}</td>`+
+              `<td class="n">${esc(saw)}</td><td>${statusCell(c.status)}</td></tr>`}).join('')+'</tbody>';
+        body.append(t)}
+      for(const r of (card.recovery||[])){
+        const p=document.createElement('div');p.className='phase';
+        p.textContent=`${tr('recovery','回复')} ${r.var}: `+(!r.measured?r.why:
+          r.never_left_the_band?tr(`never left the band — the illness moved it by ${(r.departure_at_withdrawal*100).toFixed(2)}%`,
+                                   `从未离开过带宽——病只把它推动了 ${(r.departure_at_withdrawal*100).toFixed(2)}%`):
+          r.came_back_on_day?tr(`back within ${r.band*100}% on day ${r.came_back_on_day}`,`第 ${r.came_back_on_day} 天回到 ${r.band*100}% 带内`):
+          tr(`never came back within ${r.band*100}%`,`始终没回到 ${r.band*100}% 带内`));
+        body.append(p)}
+      d.append(body);out.append(d)}
+  }
+  return out;
+}
+
+// ---- the artifacts themselves, and a curve off one of them ----
+const KIND={run:['course','病程/静息'],sweep:['sweep','扫描'],disease:['disease course','病程'],
+            s_group:['S verdict','S 判定'],d_group:['D verdict','D 判定']};
+function renderRuns(){
+  const root=$('runs');root.replaceChildren();
+  if(!state.runs.length){const d=document.createElement('div');d.className='empty';
+    d.textContent=tr('No runs on this machine yet.','这台机器上还没有件。');root.append(d);return}
+  const t=document.createElement('div');t.className='scroll';t.style.maxHeight='32vh';
+  t.innerHTML=`<table><thead><tr><th>${tr('id','编号')}</th><th>${tr('kind','类别')}</th>`+
+    `<th class="n">${tr('days','天')}</th><th>${tr('engine / models','引擎 / 模型库')}</th>`+
+    `<th>${tr('when','时间')}</th><th>${tr('judged','已判')}</th></tr></thead><tbody>`+
+    state.runs.map(r=>`<tr data-run="${esc(r.run_id)}" style="cursor:pointer">`+
+      `<td><code>${esc(r.run_id)}</code></td><td>${esc(tr(...(KIND[r.kind]||[r.kind,r.kind])))}</td>`+
+      `<td class="n">${r.days||''}</td><td class="n">${esc(r.engine_commit||'')} / ${esc(r.models_commit||'')}</td>`+
+      `<td class="n">${esc((r.started_at||'').replace('T',' ').slice(0,16))}</td>`+
+      `<td>${r.judged?'✓':''}</td></tr>`).join('')+'</tbody></table>';
+  t.querySelectorAll('tr[data-run]').forEach(tr_=>tr_.onclick=()=>openRun(tr_.dataset.run).catch(e=>say(e.message,true)));
+  root.append(t);
+  if(state.series)root.append(plot());
+}
+async function openRun(rid){
+  const row=state.runs.find(r=>r.run_id===rid);
+  if(!row||!['run','sweep','disease'].includes(row.kind)){
+    say(tr('A verdict artifact holds no readout table; open it from the requirement above.',
+           '判定件里没有读数表；用上面的要求卡片打开它。'));return}
+  say(tr('Reading the readouts…','正在读取读数…'));
+  const got=await api('read',{run_id:rid});
+  const vars=Object.keys((got.panel&&(got.panel.main||got.panel[Object.keys(got.panel)[0]]))||{}).sort();
+  state.plotRun=rid;state.plotVars=vars;state.plotVar=state.plotVar&&vars.includes(state.plotVar)?state.plotVar:(vars.includes('body_weight')?'body_weight':vars[0]);
+  await loadSeries();say('');
+}
+async function loadSeries(){
+  if(!state.plotRun||!state.plotVar)return;
+  const got=await api('read',{run_id:state.plotRun,vars:[state.plotVar]});
+  state.series=got.series||null;state.step=(got.identity||{}).step_days||1;renderRuns();
+}
+function plot(){
+  const box=document.createElement('div');box.className='plot';
+  const sel=document.createElement('select');
+  for(const v of (state.plotVars||[])){const o=document.createElement('option');o.value=v;o.textContent=v;if(v===state.plotVar)o.selected=true;sel.append(o)}
+  sel.onchange=()=>{state.plotVar=sel.value;loadSeries().catch(e=>say(e.message,true))};
+  const head=document.createElement('div');head.className='filters';
+  head.append(document.createTextNode(tr('readout','读数')+'：'),sel);
+  const tail=document.createElement('span');tail.className='why';
+  tail.textContent=' '+esc(state.plotRun);head.append(tail);
+  box.append(head);
+  const plans=Object.keys(state.series||{}).sort();
+  if(!plans.length){const d=document.createElement('div');d.className='empty';d.textContent=tr('no series','没有序列');box.append(d);return box}
+  const W=900,H=210,L=56,R=10,T=10,B=22;
+  let lo=Infinity,hi=-Infinity,n=0;
+  for(const p of plans){const col=state.series[p][state.plotVar]||[];n=Math.max(n,col.length);
+    for(const y of col){if(y<lo)lo=y;if(y>hi)hi=y}}
+  if(!isFinite(lo)){lo=0;hi=1}
+  if(hi===lo){hi=lo+1;lo=lo-1}
+  const x=i=>L+(W-L-R)*(n<2?0:i/(n-1)),y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));
+  const colors=['var(--primary)','var(--fail)','var(--warn)','var(--pass)','#9254de','#13c2c2','#eb2f96','#a0d911'];
+  let svg=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img">`;
+  for(const [k,v] of [[0,lo],[1,(lo+hi)/2],[2,hi]]){
+    const yy=y(v);svg+=`<line x1="${L}" y1="${yy}" x2="${W-R}" y2="${yy}" stroke="var(--border)" stroke-width="1"/>`+
+      `<text class="ax" x="4" y="${yy+4}">${num(v)}</text>`}
+  svg+=`<text class="ax" x="${L}" y="${H-6}">${tr('day','第')} 1</text>`+
+       `<text class="ax" x="${W-R-60}" y="${H-6}">${tr('day','第')} ${Math.round(n*(state.step||1))}</text>`;
+  plans.forEach((p,k)=>{
+    const col=state.series[p][state.plotVar]||[];
+    if(col.length<2)return;
+    svg+=`<polyline fill="none" stroke="${colors[k%colors.length]}" stroke-width="1.6" vector-effect="non-scaling-stroke" points="`+
+      col.map((v,i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')+'"/>'});
+  svg+='</svg>';
+  const fig=document.createElement('div');fig.innerHTML=svg;box.append(fig);
+  const legend=document.createElement('div');legend.className='chips';
+  plans.forEach((p,k)=>{const s=document.createElement('span');
+    s.innerHTML=`<span style="color:${colors[k%colors.length]}">■</span> ${esc(p)}`;legend.append(s)});
+  box.append(legend);
+  return box;
+}
+
+// ---- running one of the three, which lands an artifact the page then reads ----
+async function runOne(group,button){
+  if(state.busy)return;
+  state.busy=true;document.querySelectorAll('.tools button').forEach(b=>b.disabled=true);
+  try{
+    if(group==='P'){
+      say(tr('Running the preset…','正在跑预设…'));
+      const preset=state.sex==='female'?'ref_female_35':'ref_male_35';
+      const r=await api('run',{preset});
+      say(tr('Judging…','正在判定…'));
+      await api('judge',{run_id:r.run_id,sex:state.sex});
+    }else if(group==='S'){
+      say(tr('Sweeping all 29 inputs, about 20 s…','正在扫描 29 个输入，约 20 秒…'));
+      await api('sweep',{sex:state.sex});
+    }else{
+      say(tr('Running all nine disease courses, about 30 s…','正在跑九张病程卡，约 30 秒…'));
+      await api('disease',{sex:state.sex});
+    }
+    state.group=group;await refresh();say('');
+  }catch(e){say(e.message,true)}
+  finally{state.busy=false;document.querySelectorAll('.tools button').forEach(b=>b.disabled=false)}
+}
+
+async function refresh(){
+  const [st,rs]=await Promise.all([api('status',{sex:state.sex}),api('runs')]);
+  state.status=st;state.runs=rs.runs||[];
+  renderReqs();renderNotes();renderRuns();
+  await loadVerdict();
+}
+function language(){
+  document.documentElement.lang=en()?'en':'zh-CN';
+  $('title').textContent=tr('Virtual Human','虚拟人');
+  $('lede').textContent=tr('The three requirements, each judged by its own command and landing its own artifact. This page reads those artifacts; it does not simulate, so what you see here is what an agent reading the same run directory sees.',
+    '三条要求，各由自己的命令判定、各落成自己的件。这个页面读那些件，自己不跑仿真，所以你在这里看到的，和读同一个 run 目录的 AI 看到的是同一份东西。');
+  $('refresh').textContent=tr('Refresh','刷新');
+  $('runP').textContent=tr('Run R1','跑 R1');$('runS').textContent=tr('Run R2','跑 R2');$('runD').textContent=tr('Run R3','跑 R3');
+  $('detailHead').textContent=tr('Detail','明细');$('runsHead').textContent=tr('Artifacts','件');
+  renderReqs();renderNotes();renderFilters();renderDetail();renderRuns();
+}
+async function init(){
+  const q=new URLSearchParams(location.search);
+  const theme=t=>document.documentElement.dataset.theme=t==='dark'?'dark':'light';
+  theme(q.get('theme')||(window.matchMedia?.('(prefers-color-scheme: dark)').matches?'dark':'light'));
+  state.lang=q.get('lang')||'zh-CN';
+  window.addEventListener('message',e=>{
+    if(e.data?.theme)theme(e.data.theme);
+    if(e.data?.lang&&e.data.lang!==state.lang){state.lang=e.data.lang;language()}});
+  parent.postMessage({type:'lm-ready'},'*');
+  $('sex').value=state.sex;
+  $('sex').onchange=()=>{state.sex=$('sex').value;state.plotRun=null;state.series=null;refresh().catch(e=>say(e.message,true))};
+  $('refresh').onclick=()=>refresh().catch(e=>say(e.message,true));
+  $('runP').onclick=()=>runOne('P');$('runS').onclick=()=>runOne('S');$('runD').onclick=()=>runOne('D');
+  language();
+  await refresh();
+}
+init().catch(e=>say(e.message,true));
+</script></body></html>

@@ -1,7 +1,7 @@
 # 0187 — The Virtual Human Tool: Presets, Runs and Verdicts
 
 **Date**: 2026-12-26
-**Status**: 🚧 partially implemented — the core, the command line and the P, S and D group judges; the page pending
+**Status**: ✅ implemented — the core, the command line, the page, and the P, S and D group judges
 **Builds on**: ADR 0185 (one core, three shells), ADR 0186 of the model library (acceptance criteria)
 
 ---
@@ -150,6 +150,26 @@ verdict says which half of the protocol was not applied — the same answer as f
 coupling stated in prose, and for the same reason: refusing the card throws away what
 the rest of the protocol shows, and running it silently attributes to the illness what
 was never raised.
+
+**22. One question, one place: `status`.** "Does the virtual human pass right now" is
+answered by one call that reads the latest verdict of each group, and it lives in the
+core because both shells ask it — a copy in the page would be a second answer. The
+answer carries two qualifications without which it would be worse than none. Whether
+the three verdicts were made against the same body: they come from three commands and
+three artifacts, so a P verdict from before a component changed and an S verdict from
+after it are each true and must not be added up, and the manifests carry the commits so
+this is checked rather than assumed. And whether any of them is a partial run: a verdict
+over two of the S group's twenty-nine inputs is a debugging run, and the first time
+`status` ran it was reporting exactly that as R2 PASS.
+
+**23. The page reads artifacts and runs nothing of its own.** It shows the three
+requirements, the detail of whichever group is picked — the resting panel with its
+expected interval and its distance from it, the sensitivity cards with the readouts
+that fail, the disease cards with their phases, cells and recovery times — the
+artifacts on the machine, and a curve of any readout of any course, one line per arm.
+Its buttons call the same endpoints the command line calls, and then it re-reads what
+they landed. So there is nothing on the page that a person cannot get from a command,
+and nothing an agent reads that the page does not show.
 
 ## Consequences
 

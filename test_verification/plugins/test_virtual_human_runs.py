@@ -419,3 +419,64 @@ def test_a_phase_the_body_never_reaches_is_not_a_pass(tmp_runs):
     assert v['status'] == 'fail', 'a card is not passed on the one phase that happened'
     out = judge_d.summarize([v])
     assert out['tiers']['recorded']['phases_never_reached'] == {'D06': ['peak']}
+
+
+# -- the page -------------------------------------------------------------------
+
+def _page():
+    import pathlib
+    return pathlib.Path(__file__).resolve().parents[2] / 'plugins/virtual_human/dist/index.html'
+
+
+def test_the_page_is_a_bundle_and_calls_only_endpoints_that_exist():
+    """The page and the backend are two shells over one core, so a page that calls an
+    endpoint the backend does not have is a broken shell, and silently: the fetch 404s
+    and the panel stays empty."""
+    import pathlib
+    import re
+
+    import yaml
+    root = pathlib.Path(__file__).resolve().parents[2] / 'plugins/virtual_human'
+    manifest = yaml.safe_load((root / 'manifest.yaml').read_text(encoding='utf-8'))
+    assert manifest['ui']['type'] == 'bundle'
+    entry = root / manifest['ui']['root'] / manifest['ui']['entry']
+    assert entry.is_file(), 'the manifest names a page that is there'
+    html = entry.read_text(encoding='utf-8')
+    called = set(re.findall(r"api\('([a-z_]+)'", html))
+    have = set(re.findall(r'def endpoint_([a-z_]+)\(',
+                          (root / 'backend.py').read_text(encoding='utf-8')))
+    assert called, 'the page talks to its backend'
+    assert called <= have, f'the page calls endpoints that do not exist: {sorted(called - have)}'
+
+
+def test_the_page_refers_to_no_element_it_does_not_contain():
+    import re
+    html = _page().read_text(encoding='utf-8')
+    ids = set(re.findall(r'id="([^"]+)"', html))
+    used = set(re.findall(r"\$\('([^']+)'\)", html))
+    assert used, 'the script reaches for elements'
+    assert used <= ids, f'the script reaches for elements the page lacks: {sorted(used - ids)}'
+
+
+def test_the_page_loads_nothing_from_the_internet():
+    """A plugin page must work offline, so everything it needs is inside dist/."""
+    import re
+    html = _page().read_text(encoding='utf-8')
+    external = re.findall(r'(?:src|href)="(https?://[^"]+)"', html)
+    assert not external, f'the page loads from outside: {external}'
+    assert 'data-theme' in html, 'and it follows the dark and light themes of the host'
+
+
+@needs_spec
+def test_status_answers_for_all_three_requirements_at_once(tmp_runs, monkeypatch):
+    """One place, one answer, which ADR 0187 says the question has never had — and with
+    it the two things that answer is worthless without: whether the three verdicts were
+    made against the same body, and whether any of them is a partial run. It lives in the
+    core because both shells ask it; a copy in the page would be a second answer."""
+    monkeypatch.setenv('VH_RUNS_PATH', str(tmp_runs))
+    from vh_core import status as vh_status
+    out = vh_status.current('male')
+    assert [r['requirement'] for r in out['requirements']] == ['R1', 'R2', 'R3']
+    assert all(r['status'] == 'not run' for r in out['requirements']), 'nothing has been run'
+    assert out['coherent'] is True and out['why_not_coherent'] is None
+    assert vh_status.WHOLE == {'S': 29, 'D': 9}, 'what a whole verdict of each group covers'
