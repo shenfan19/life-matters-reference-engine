@@ -20,7 +20,7 @@ import os
 import pathlib
 import subprocess
 
-VH_CORE_VERSION = '0.1.0'
+VH_CORE_VERSION = '0.2.0'
 
 
 def runs_root() -> pathlib.Path:

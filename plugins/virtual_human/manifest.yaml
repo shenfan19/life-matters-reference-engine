@@ -1,6 +1,6 @@
 id: virtual_human
 name: Virtual Human
-version: '0.1.0'
+version: '0.2.0'
 description: >-
   Runs the virtual human of the model library from a preset, lands every simulation
   as a run with an id, and judges a run against the indicator expectations of the

@@ -132,3 +132,54 @@ def test_a_conservation_check_is_evaluated_over_the_window_not_the_end_value(tmp
     unevaluated = [c for c in v['checks']
                    if c['status'] == 'gap' and 'cannot evaluate' in (c.get('note') or '')]
     assert not unevaluated, f'every check must evaluate or say why not: {unevaluated}'
+
+
+# -- the S group ----------------------------------------------------------------
+
+@needs_spec
+def test_a_sweep_covers_the_reference_value_and_both_ends(tmp_runs):
+    from vh_core import sweep as vh_sweep
+    xs = vh_sweep.levels(0.0, 8000.0, 2500.0, per_side=4)
+    assert xs[0] == 0.0 and xs[-1] == 8000.0
+    assert 2500.0 in xs, 'every S readout is read as a change from the reference value'
+    assert xs == sorted(xs) and len(set(xs)) == len(xs)
+
+
+@needs_spec
+def test_an_input_is_swept_with_the_components_that_read_it(tmp_runs):
+    """An input of an optional component shows nothing moving on the base body alone,
+    which reads as a dead input when it is really an absent component."""
+    from vh_core import sweep as vh_sweep
+    base = set(vh_sweep.assembly.BASE_SYSTEMS)
+    assert set(vh_sweep.systems_for('energy_intake')) == base
+    got = set(vh_sweep.systems_for('dietary_restraint'))
+    assert 'appetite' in got, 'an appetite input needs the appetite component attached'
+    assert base <= got
+
+
+@needs_spec
+def test_the_dead_readout_criterion_refuses_a_partial_sweep(tmp_runs):
+    """It counts how many inputs move a readout, so on two sweeps every readout would
+    look dead. It must say it cannot judge rather than report 61 dead readouts."""
+    from vh_core import judge_s
+    out = judge_s.dead_readouts([], {'body_weight': 0.5}, n_expected=29)
+    assert out['judged'] is False and out['n_dead'] == 0
+    assert 'not judged' in out['note']
+
+
+@needs_spec
+def test_sweeping_one_input_judges_its_card(tmp_runs):
+    from vh_core import judge as vh_judge
+    from vh_core import judge_s, sweep as vh_sweep
+    card = {c['id']: c for c in vh_judge.load_spec('s')}['S05']        # sodium
+    rng = card['range']
+    run = vh_sweep.sweep(card['input'], rng['lo'], rng['hi'],
+                         vh_sweep.systems_for(card['input']), days=120,
+                         per_side=2, root=tmp_runs)
+    res = judge_s.judge_card(card, run)
+    assert res['input'] == 'sodium_g'
+    assert res['readouts'], 'the card names readouts'
+    bp = [r for r in res['readouts'] if r['var'] == 'systolic_bp']
+    assert bp and bp[0]['direction_expected'] == 'up'
+    assert bp[0]['status'] in ('pass', 'fail')
+    assert bp[0].get('direction_seen') == 'up', 'more sodium raises blood pressure'

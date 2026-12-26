@@ -82,11 +82,39 @@ Three things about it are worth knowing before reading a verdict.
   arithmetic is element by element, and the result is reduced to the largest magnitude
   for an absolute bound and to the end of the window for a ratio.
 
+## Sweeping, and the S group
+
+    python plugins/virtual_human/backend.py sweep              # every card, about 17 s
+    python plugins/virtual_human/backend.py sweep S05 S13       # a few cards
+    python plugins/virtual_human/backend.py sweep --sex female
+
+One input over its range is one run with one plan per amplitude, from the reference
+value out to each end. The S verdict is about a set of runs, so it lands like one, with
+an id of its own naming the sweeps it rests on.
+
+Three things it does that are easy to get wrong.
+
+- **An input is swept with the components that read it**, not with the base body alone.
+  The input layer declares every input whether or not anything reads it, so sweeping a
+  disease or appetite input over the base body shows nothing moving — which reads as a
+  dead input when it is really an absent component. The set is found by asking the
+  library which inputs a set is active in, not from a hand-kept table.
+- **The dead-readout criterion refuses a partial sweep.** It counts how many of the
+  inputs move a readout past its bound, so on two sweeps every readout looks dead. Run
+  fewer than all the cards and it says it cannot judge, rather than reporting dozens.
+- **Coupling stated in prose is not applied, and says so.** Four cards require two
+  inputs moved together and describe how in a sentence. The sweep moves one input, and
+  the verdict marks those cards, because a cell whose mechanism needs the coupling has
+  not been judged by that run.
+
 ## What is not here yet
 
 - The page. The order of work (ADR 0187) is the core and the command line first.
-- The S and D groups. P judges one run; S sweeps 29 inputs and D runs staged courses,
-  so each judges many plans of one run. The contract has the room — `readouts.csv`
-  carries a plan column and the panel is keyed by plan — and the code is not written.
+- The D group: staged courses, the two-stage protocol for chronic illness of ADR 0186
+  point 11, and withdrawal.
+- Of the S criteria: the step-size comparison (1 day against 7), the energy-neutral
+  compensation for the exercise inputs, the extreme-robustness run an order of
+  magnitude outside the bounds, and the audit of saturation points across equations.
+  These need a second run or a reading of the components, not a second judge.
 - Copying a verdict out into the project's internal home works through
   `VH_VERDICT_PATH`; with no such path set, the run directory keeps the only copy.

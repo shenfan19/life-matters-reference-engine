@@ -1,7 +1,7 @@
 # 0187 — The Virtual Human Tool: Presets, Runs and Verdicts
 
 **Date**: 2026-12-26
-**Status**: 🚧 partially implemented — the core, the command line and the P group judge; the page and the S and D groups pending
+**Status**: 🚧 partially implemented — the core, the command line and the P and S group judges; the page and the D group pending
 **Builds on**: ADR 0185 (one core, three shells), ADR 0186 of the model library (acceptance criteria)
 
 ---

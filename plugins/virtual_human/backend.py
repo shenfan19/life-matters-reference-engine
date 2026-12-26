@@ -28,9 +28,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from vh_core import diff as vh_diff            # noqa: E402
 from vh_core import judge as vh_judge          # noqa: E402
+from vh_core import judge_s as vh_judge_s      # noqa: E402
 from vh_core import presets as vh_presets      # noqa: E402
 from vh_core import runs as vh_runs            # noqa: E402
 from vh_core import simulate as vh_sim         # noqa: E402
+from vh_core import sweep as vh_sweep          # noqa: E402
 
 
 class VirtualHuman:
@@ -106,6 +108,75 @@ class VirtualHuman:
         if kept:
             verdict['kept_at'] = str(kept)
         return verdict
+
+    def endpoint_sweep(self, inputs):
+        """Sweep one input, or every input the S cards name, and judge it (R2)."""
+        inputs = inputs or {}
+        spec = {c['id']: c for c in vh_judge.load_spec('s')}
+        which = inputs.get('cards') or sorted(spec)
+        sex = inputs.get('sex') or 'male'
+        days = int(inputs.get('days') or 365)
+        step = float(inputs.get('step_days') or 1.0)
+        per_side = int(inputs.get('per_side') or 4)
+        done, skipped, sweeps = [], [], []
+        for cid in which:
+            card = spec.get(cid)
+            if not card:
+                skipped.append({'id': cid, 'why': 'no such card'})
+                continue
+            rng = card.get('range') or {}
+            if rng.get('lo') is None or rng.get('hi') is None:
+                skipped.append({'id': cid, 'why': 'the card states no range'})
+                continue
+            # The components that actually read this input, not the base body alone:
+            # sweeping a disease or appetite input without its component shows nothing
+            # moving, which would be read as a dead input.
+            systems = vh_sweep.systems_for(card['input'])
+            self._log(f"virtual human: sweeping {card.get('input')} for {cid}")
+            try:
+                run = vh_sweep.sweep(card['input'], rng['lo'], rng['hi'], systems,
+                                     days=days, step_days=step, sex=sex, per_side=per_side,
+                                     extra_inputs=(card.get('precondition_inputs') or None),
+                                     label=f"sweep_{cid}_{card['input']}")
+            except Exception as e:
+                skipped.append({'id': cid, 'input': card.get('input'), 'why': str(e)})
+                continue
+            res = vh_judge_s.judge_card(card, run)
+            res['systems'] = list(systems)
+            if len(systems) > len(vh_sweep.assembly.BASE_SYSTEMS):
+                res['notes'].append('judged with the optional component(s) '
+                                    f"{', '.join(systems[len(vh_sweep.assembly.BASE_SYSTEMS):])} "
+                                    'attached, because the base body does not read this input')
+            done.append(res)
+            sweeps.append(run)
+        out = vh_judge_s.summarize(done, sweeps, list(spec.values()), n_expected=len(spec))
+        out['skipped'] = skipped
+        out['sex'] = sex
+        # The S verdict is about a set of runs, so it lands like one: with an id of its
+        # own, naming the sweeps it rests on. Otherwise it is the one result that
+        # cannot be looked up again or compared with the next round's.
+        ident = {'kind': 's_group', 'sex': sex, 'cards': [c['id'] for c in done],
+                 'sweeps': [r['run_id'] for r in sweeps],
+                 'days': days, 'step_days': step, 'per_side': per_side,
+                 'engine_commit': (sweeps[0]['identity'].get('engine_commit') if sweeps else None),
+                 'models_commit': (sweeps[0]['identity'].get('models_commit') if sweeps else None),
+                 'vh_core': vh_runs.VH_CORE_VERSION}
+        rid = vh_runs.run_id({**ident, 'preset': f's_group_{sex}'})
+        d = vh_runs.runs_root() / rid
+        d.mkdir(parents=True, exist_ok=True)
+        (d / 'manifest.json').write_text(json.dumps(
+            {'run_id': rid, 'identity': ident,
+             'provenance': {'role': 'S group verdict over the sweeps it names'}},
+            ensure_ascii=False, indent=1), encoding='utf-8')
+        (d / 'verdict.json').write_text(json.dumps(out, ensure_ascii=False, indent=1),
+                                        encoding='utf-8')
+        (d / 'verdict.md').write_text(_human(out) + '\n', encoding='utf-8')
+        kept = _keep_verdict(rid, out, _human(out))
+        out['verdict_id'] = rid
+        out['dir'] = str(d)
+        if kept:
+            out['kept_at'] = str(kept)
+        return out
 
     def endpoint_diff(self, inputs):
         a, b = (inputs or {}).get('a'), (inputs or {}).get('b')
@@ -215,6 +286,49 @@ def _human(o) -> str:
                      f"engine {r['engine_commit']} models {r['models_commit']}  "
                      f"{r['duration_s']}s  {'judged' if r['judged'] else '-'}")
         return '\n'.join(L)
+    if o.get('group') == 'S':
+        c, cells = o['counts'], o['cells']
+        L = [f"S group, reference individual {o.get('sex')}: "
+             f"{c['pass']} of {c['pass'] + c['fail'] + c['gap']} inputs pass "
+             f"({c['fail']} fail, {c['gap']} cannot be judged)",
+             f"  readout cells: {cells['pass']} pass, {cells['fail']} fail, "
+             f"{cells['gap']} missing, {cells['no_bound']} with no stated bound"]
+        if o['dead_inputs']:
+            L.append(f"  dead inputs ({len(o['dead_inputs'])}): {', '.join(o['dead_inputs'])}")
+        if o['reversals']:
+            L.append(f"  direction reverses inside the range ({len(o['reversals'])}): "
+                     f"{', '.join(o['reversals'])}")
+        d = o['dead_readouts']
+        if d.get('judged') is False:
+            L.append(f"  dead readouts: {d.get('note')}")
+        if d['n_dead']:
+            L.append(f"  dead readouts ({d['n_dead']}, moved by fewer than "
+                     f"{d['threshold']} inputs):")
+            for x in d['dead']:
+                z = x.get('inputs_that_leave_it_exactly_flat')
+                flat = f", exactly flat under {z}" if z else ''
+                L.append(f"    {x['var']:28s} moved by {x['inputs_that_move_it']} of "
+                         f"{x.get('inputs_swept')} inputs{flat}")
+        if o['uncoupled']:
+            L.append(f"  coupling stated in prose, not applied ({len(o['uncoupled'])}): "
+                     f"{', '.join(o['uncoupled'])}")
+        if o.get('skipped'):
+            L.append(f"  skipped ({len(o['skipped'])}):")
+            for x in o['skipped']:
+                L.append(f"    {x['id']} {x.get('input') or ''}: {x['why']}")
+        bad = [(card, r) for card in o['checks'] for r in card['readouts']
+               if r['status'] == 'fail']
+        if bad:
+            L.append(f"\n  failing cells ({len(bad)}):")
+            for card, r in bad:
+                why = r.get('why') or ''
+                if r.get('reversals'):
+                    seg = r['reversals'][0]
+                    why += f" ({seg['from']:g} to {seg['to']:g}: {seg['delta']:+.4g})"
+                L.append(f"    {card['id']}.{r['var']:24s} {card['input']:22s} "
+                         f"want {r.get('direction_expected')}, saw {r.get('direction_seen')}, "
+                         f"span {r.get('span', 0):.4g} vs bound {r.get('mdd')}  {why}")
+        return '\n'.join(L)
     if 'requirements' in o:
         return verdict_markdown(o)
     if 'readouts' in o and 'identity' in o:
@@ -286,6 +400,13 @@ def main(argv=None):
     p.add_argument('run_id')
     p.add_argument('--plan', default='main')
     p.add_argument('--sex', default='male')
+    p = sub.add_parser('sweep', help='sweep the inputs of the S cards and judge them (R2)')
+    p.add_argument('cards', nargs='*', help='card ids, e.g. S01 S05; default every card')
+    p.add_argument('--sex', default='male')
+    p.add_argument('--days', type=int, default=365)
+    p.add_argument('--step-days', type=float, dest='step_days', default=1.0)
+    p.add_argument('--per-side', type=int, dest='per_side', default=4,
+                   help='amplitudes between the reference value and each end')
     p = sub.add_parser('diff', help='compare two runs, in numbers and in judgement')
     p.add_argument('a')
     p.add_argument('b')
@@ -307,6 +428,9 @@ def main(argv=None):
             out = vh.endpoint_runs()
         elif a.cmd == 'read':
             out = vh.endpoint_read({'run_id': a.run_id, 'vars': a.vars, 'plan': a.plan})
+        elif a.cmd == 'sweep':
+            out = vh.endpoint_sweep({'cards': a.cards, 'sex': a.sex, 'days': a.days,
+                                     'step_days': a.step_days, 'per_side': a.per_side})
         elif a.cmd == 'judge':
             out = vh.endpoint_judge({'run_id': a.run_id, 'plan': a.plan, 'sex': a.sex})
         else:
