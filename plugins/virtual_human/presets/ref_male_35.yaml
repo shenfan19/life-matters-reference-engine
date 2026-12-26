@@ -1,0 +1,12 @@
+# The reference individual of the virtual human: every input at its reference value.
+# This is the body every other run is a deviation from, so it names no input at all.
+id: ref_male_35
+name: Reference male, 35
+systems: base
+individual:
+  sex: male
+schedule:
+  days: 365
+  step_days: 1
+  readout_day: 90
+  inputs: {}
