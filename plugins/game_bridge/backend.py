@@ -61,9 +61,9 @@ TRIAL_POINTS = 240
 # The targets written the first time the page opens, for the games that sit next to this repository. Paths are relative to the root of
 # this repository. A target is a packs folder a game reads, the slots it fills, where the runtimes go, and a step to run afterwards.
 DEFAULT_TARGETS = {
-    'past_life': {'title': 'Past Life', 'repo': '../game-past-live', 'folder': '../game-past-live/data/core',
+    'past_life': {'title': 'Past Life', 'repo': '../game-past-be', 'folder': '../game-past-be/data/core',
                   'slots': {'body': {'kind': 'sim', 'source': 'traveler_stay'}},
-                  'runtimes': {'sim': '../game-past-live/vendor/lm_sim'}, 'post': []},
+                  'runtimes': {'sim': '../game-past-be/vendor/lm_sim'}, 'post': []},
     'care_for_you': {'title': 'Care for You', 'repo': '../game-care-family', 'folder': '../game-care-family/frontend/packs',
                      'slots': {'diabetes': {'kind': 'sim', 'source': 'diabetes_care'}},
                      'runtimes': {'sim': '../game-care-family/frontend/src/backend/lm_sim', 'opt': '../game-care-family/frontend/src/opt/lm_opt'},
@@ -452,7 +452,7 @@ def main(argv=None):
                 write(os.path.join(args.out, os.path.basename(args.era)), br.dump_yaml(era))
             for n in frag['notes']:
                 print('  note:', n)
-            print('wrote fragment for The Past Is Yet to Come', len(frag['variables']), 'variables', len(frag['equations']), 'equations')
+            print('wrote fragment for The Past Is Yet to Arrive', len(frag['variables']), 'variables', len(frag['equations']), 'equations')
         for w in res['report']['warnings']:
             print('  warning:', w)
         return 0

@@ -6,8 +6,8 @@ Three groups.
   1. Pure tests on small models written here: vocabulary, bridge checks, choosing models, composition, priorities, every error path.
   2. Parity tests: the composed model run by the LM Reference Engine equals the same chain written by hand; the Care model made from it,
      run by the care_export evaluator, equals the engine; a single-model system gives exactly the model care_export makes alone.
-  3. The Past Is Yet to Come: every expression of the fragment compiles with the game's own expr.js and gives the same number as the source
-     expression (needs node and the game-past-come folder next to this repository, skipped without them).
+  3. The Past Is Yet to Arrive: every expression of the fragment compiles with the game's own expr.js and gives the same number as the source
+     expression (needs node and the game-past-arrive folder next to this repository, skipped without them).
 Groups 2 and 3 need the models repository (LM_MODELS_PATH or a sibling folder); they are skipped without it.
 """
 import copy
@@ -27,7 +27,7 @@ import bridge as br  # noqa: E402
 import targets as tg  # noqa: E402
 
 MODELS = os.environ.get('LM_MODELS_PATH') or os.path.join(os.path.dirname(ROOT), 'life-matters-models', 'models')
-PAST_DIR = os.environ.get('PAST_PATH') or os.path.join(os.path.dirname(ROOT), 'game-past-come')
+PAST_DIR = os.environ.get('PAST_PATH') or os.path.join(os.path.dirname(ROOT), 'game-past-arrive')
 DIABETES = 'references/medical/disease/metabolic/diabetes_2026'
 failed = []
 
@@ -207,16 +207,16 @@ def run_tests(tmp):
 
     # ---- targets
     check('the flat model passes the Care expression subset', not tg.check_target(flat, 'care'), tg.check_target(flat, 'care'))
-    check('the flat model passes the expression subset of The Past Is Yet to Come', not tg.check_target(flat, 'past'), tg.check_target(flat, 'past'))
+    check('the flat model passes the expression subset of The Past Is Yet to Arrive', not tg.check_target(flat, 'past'), tg.check_target(flat, 'past'))
     odd = copy.deepcopy(flat)
     odd['equations']['glucose_g_eq']['dynamics']['glucose_g'] = 'foo(glucose_g)'
     check('an unsupported function is reported for both games', tg.check_target(odd, 'care') and tg.check_target(odd, 'past'))
     frag = tg.to_past(flat, bridge, 'traveler', 0.25)
-    check('Variables for The Past Is Yet to Come are dotted and marked lm_model', 'traveler.glucose_g' in frag['variables'] and frag['variables']['traveler.glucose_g']['source'] == 'lm_model',
+    check('Variables for The Past Is Yet to Arrive are dotted and marked lm_model', 'traveler.glucose_g' in frag['variables'] and frag['variables']['traveler.glucose_g']['source'] == 'lm_model',
           list(frag['variables'])[:4])
     e = frag['equations']['traveler_glucose_g_eq']['dynamics']['traveler.glucose_g']
     check('step is rewritten from minutes to days', '(step * 1440.0)' in e.replace('step * 1440', 'step * 1440.0') or 'step * 1440' in e, e)
-    check('the bridge of the fragment uses the names of The Past Is Yet to Come', frag['bridge']['readouts']['glycemic_level']['sources'][0]['var'] == 'traveler.glucose_g', frag['bridge']['readouts'])
+    check('the bridge of the fragment uses the names of The Past Is Yet to Arrive', frag['bridge']['readouts']['glycemic_level']['sources'][0]['var'] == 'traveler.glucose_g', frag['bridge']['readouts'])
     era = {'simulation': {'step_size': {'value': 0.25}}, 'variables': {'x': {'type': 'state', 'value': 0, 'source': 'game_assumption'}}, 'equations': {}}
     merged = tg.merge_into_era(era, frag)
     check('a fragment merges into an era file', 'traveler.glucose_g' in merged['variables'] and 'x' in merged['variables'])
@@ -224,7 +224,7 @@ def run_tests(tmp):
     expect_error('a name clash is refused', lambda: tg.merge_into_era({**era, 'variables': {'traveler.glucose_g': {}}}, frag), 'already exists')
     dist = copy.deepcopy(flat)
     dist['variables']['glucose_k']['value'] = 'normal(0.01, 0.002)'
-    expect_error('a distribution cannot go to The Past Is Yet to Come', lambda: tg.to_past(dist, bridge), 'not a number')
+    expect_error('a distribution cannot go to The Past Is Yet to Arrive', lambda: tg.to_past(dist, bridge), 'not a number')
 
     # ---- concept expansion in a recipe
     probs2 = []
@@ -335,7 +335,7 @@ def past_tests(tmp, res, step_days=0.25, label='diabetes fragment'):
     node = shutil.which('node')
     expr_js = os.path.join(PAST_DIR, 'js', 'expr.js')
     if not node or not os.path.isfile(expr_js) or res is None:
-        print('skip The Past Is Yet to Come expression check: node or', expr_js, 'not found')
+        print('skip The Past Is Yet to Arrive expression check: node or', expr_js, 'not found')
         return
     flat, bridge = res['model'], res['bridge']
     frag = tg.to_past(flat, bridge, 'traveler', step_days)
@@ -369,10 +369,10 @@ def past_tests(tmp, res, step_days=0.25, label='diabetes fragment'):
     script = os.path.join(HERE, 'past_check.mjs')
     p = subprocess.run([node, script], input=json.dumps(payload), capture_output=True, text=True, timeout=60)
     if p.returncode != 0:
-        check(f'The Past Is Yet to Come compiles and evaluates every expression of the {label} like the source', False, (p.stdout + p.stderr)[-600:])
+        check(f'The Past Is Yet to Arrive compiles and evaluates every expression of the {label} like the source', False, (p.stdout + p.stderr)[-600:])
         return
     out = json.loads(p.stdout)
-    check(f'The Past Is Yet to Come compiles and evaluates every expression of the {label} like the source', out['worst'] < 1e-9 and out['n'] == len(cases),
+    check(f'The Past Is Yet to Arrive compiles and evaluates every expression of the {label} like the source', out['worst'] < 1e-9 and out['n'] == len(cases),
           f'{out["n"]} cases, worst relative difference {out["worst"]:.2e}')
 
 
@@ -489,7 +489,7 @@ if __name__ == '__main__':
             if ts is not None:
                 past_tests(tmp, ts, step_days=1.0, label='traveler_stay fragment')
         else:
-            print('skip parity and The Past Is Yet to Come tests: models repository not found at', MODELS)
+            print('skip parity and The Past Is Yet to Arrive tests: models repository not found at', MODELS)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print('\n' + ('all passed' if not failed else f'{len(failed)} failed: {failed}'))

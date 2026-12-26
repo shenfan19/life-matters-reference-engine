@@ -16,6 +16,7 @@ The YAML model library is outside this file's coverage; it is maintained indepen
 ### Plugins: game bridge
 
 - Game bridge 0.1.1: the sibling game folders it reads and writes are renamed `game-care-family`, `game-past-come` and `game-past-live`, also the default folders of `CARE_PATH` and `PAST_PATH` in the tests.
+- Two of the sibling game folders are renamed again, to `game-past-arrive`, the game The Past Is Yet to Arrive, and `game-past-be`; the bridge, its texts and its tests follow.
 
 ### Plugins: History
 

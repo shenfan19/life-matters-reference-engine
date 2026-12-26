@@ -2,7 +2,7 @@
 
   lm    the flat model as it is, for the LM Reference Engine or any LM-compatible engine (a backend)
   care  a Care for You condition model, made by the care_export converter from the flat model and a Care recipe
-  past  a fragment for an era file of The Past Is Yet to Come: variables and equations in the expression subset of The Past Is Yet to Come
+  past  a fragment for an era file of The Past Is Yet to Arrive: variables and equations in the expression subset of The Past Is Yet to Arrive
 
 Every exporter either produces something the target accepts or reports every reason it cannot.
 Nothing is guessed.
@@ -19,7 +19,7 @@ import bridge as br
 HERE = os.path.dirname(os.path.abspath(__file__))
 CARE_EXPORT = os.path.join(os.path.dirname(HERE), 'care_export')
 
-# What the expression compiler of The Past Is Yet to Come (js/expr.js) accepts.
+# What the expression compiler of The Past Is Yet to Arrive (js/expr.js) accepts.
 PAST_FUNCS = {'min', 'max', 'abs', 'exp', 'log', 'sqrt', 'sin', 'cos', 'floor', 'round', 'clamp'}
 
 
@@ -127,7 +127,7 @@ def _combine_terms(spec):
     return joiner.join(f'({t})' for t in terms)
 
 
-# ---------------------------------------------------------------- The Past Is Yet to Come
+# ---------------------------------------------------------------- The Past Is Yet to Arrive
 
 class _TpRewriter(ast.NodeTransformer):
     def __init__(self, rename, aux, step_factor, problems, where):
@@ -148,8 +148,8 @@ class _TpRewriter(ast.NodeTransformer):
         if node.id == 'pi':
             return ast.copy_location(ast.Constant(math.pi), node)
         if node.id in ('day',):
-            return node                 # The Past Is Yet to Come provides day, step, arrived
-        self.bad(f'name "{node.id}" is not declared by the system and not provided by The Past Is Yet to Come')
+            return node                 # The Past Is Yet to Arrive provides day, step, arrived
+        self.bad(f'name "{node.id}" is not declared by the system and not provided by The Past Is Yet to Arrive')
         return node
 
     def visit_Constant(self, node):
@@ -183,7 +183,7 @@ class _TpRewriter(ast.NodeTransformer):
             out = ast.BinOp(left=ast.BinOp(left=e2, op=ast.Sub(), right=ast.Constant(1)), op=ast.Div(),
                             right=ast.BinOp(left=copy.deepcopy(e2), op=ast.Add(), right=ast.Constant(1)))
         else:
-            self.bad(f'function {n}() with {len(args)} argument(s) is not in the expression subset of The Past Is Yet to Come')
+            self.bad(f'function {n}() with {len(args)} argument(s) is not in the expression subset of The Past Is Yet to Arrive')
             return node
         return ast.copy_location(out, node)
 
@@ -218,11 +218,11 @@ def _inline_aux(aux):
 
 
 def to_past(flat, bridge, instance='traveler', step_days=0.25):
-    """A fragment for an era file of The Past Is Yet to Come.
+    """A fragment for an era file of The Past Is Yet to Arrive.
 
     Names become `<instance>.<name>`. Variables carry `source: lm_model`. The `step` of an equation is rewritten
-    to the era's step, which The Past Is Yet to Come counts in days, so an equation written for hours keeps its coefficients.
-    Auxiliaries are inlined because The Past Is Yet to Come has none. Returns {'variables', 'equations', 'bridge', 'notes'}."""
+    to the era's step, which The Past Is Yet to Arrive counts in days, so an equation written for hours keeps its coefficients.
+    Auxiliaries are inlined because The Past Is Yet to Arrive has none. Returns {'variables', 'equations', 'bridge', 'notes'}."""
     if not re.fullmatch(r'[a-z][a-z0-9_]*', instance):
         raise br.BridgeError(['instance must be lowercase letters, digits and underscore'])
     problems, notes = [], []
@@ -234,7 +234,7 @@ def to_past(flat, bridge, instance='traveler', step_days=0.25):
         v = v or {}
         val = v.get('value', 0)
         if not isinstance(val, (int, float)) or isinstance(val, bool):
-            problems.append(f'variable "{n}": value {val!r} is not a number (a distribution cannot run in The Past Is Yet to Come)')
+            problems.append(f'variable "{n}": value {val!r} is not a number (a distribution cannot run in The Past Is Yet to Arrive)')
             continue
         d = {'type': v.get('type', 'state'), 'value': val, 'source': 'lm_model'}
         if v.get('unit'):
@@ -263,7 +263,7 @@ def to_past(flat, bridge, instance='traveler', step_days=0.25):
         raise br.BridgeError(problems)
     for k in out_vars.values():
         if k['type'] == 'state' and 'bounds' not in k:
-            notes.append('a state variable without bounds is unbounded in The Past Is Yet to Come')
+            notes.append('a state variable without bounds is unbounded in The Past Is Yet to Arrive')
             break
     b = copy.deepcopy(bridge)
     _rename_bridge(b, rename)
@@ -301,7 +301,7 @@ def _rename_bridge(b, rename):
 
 
 def merge_into_era(era, fragment):
-    """Add a fragment to a parsed era file of The Past Is Yet to Come (a dict). Name clashes and a step mismatch are errors."""
+    """Add a fragment to a parsed era file of The Past Is Yet to Arrive (a dict). Name clashes and a step mismatch are errors."""
     problems = []
     step = ((era.get('simulation') or {}).get('step_size') or {}).get('value')
     if step is None or abs(float(step) - fragment['step_days']) > 1e-12:
