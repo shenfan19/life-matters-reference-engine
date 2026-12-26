@@ -73,6 +73,7 @@
 | [0158](decisions/0158-2026-10-12_sim_plugin-multi-model-selection-and-reorderable-rail.md) | **Multi-model selection for plugins and a reorderable plugin strip: ticked models reach the page, `load_model` without validation, draggable plugin buttons** | ⭐ | Done |
 | [0159](decisions/0159-2026-10-15_sim_plugin-tree-filter-body-map-and-multi-model-graph.md) | **Plugins that filter the model tree and switch views, the Body Map, a multi-model VE Graph and a searchable list view: the tree can be filtered by a plugin, and the model tree search works in every view** | ⭐ | Done |
 | [0160](decisions/0160-2026-10-17_sim_deep-links-to-model-and-tab.md) | **Deep links to a model, a tab and a plugin view: the address follows what is open, so a link opens a model on a tab or a plugin with its ticked models, with no router library and no server change** | ⭐ | Done |
+| [0185](decisions/0185-2026-12-25_sim_virtual-human-one-core-three-shells.md) | **The virtual human: the body only in the model library, one core and three sibling shells, a plugin command line instead of a layer over the sim CLI, indicators as the pack's acceptance scenarios** | ⭐⭐ | Decided |
 
 ---
 

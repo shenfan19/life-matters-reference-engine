@@ -21,6 +21,10 @@ The YAML model library is outside this file's coverage; it is maintained indepen
 
 - New plugin `plugins/history` (ADR 0180): the tools of the world grid, moved from `data_past/tools` of the model library, now read the layers of `models/history` through the loader of the engine and evaluate them with one step of the engine, in place of an evaluator of their own. Exported cells give the same values as before. `export_point.py` writes a cell as a point of LM format 1.1, the changes of its years in tables of equations; `collect_anchors.py` is removed, the anchors being written by hand beside the grid (ADR 0181).
 
+### Plugins: virtual human
+
+- The place of the virtual human in the engine is decided (ADR 0185), not yet implemented: one core and three shells. A `vh_core` module under `plugins/virtual_human/` holds the acceptance runs; the plugin endpoints, `backend.py __main__` and the tests are three shells over that one core. The core reaches the body in the same process through `PluginContext.fetch_model` and a private `ReferenceEngine`, and never calls `cli/main.py` as a subprocess, so the virtual human is no second shell over the Sim CLI. A preset names the body; the page is a panel of readouts, curves and a difference column against the expected intervals. No physiological formula enters the plugin, the page or the tests: the body lives only in the model library. The P, S and D metrics become the acceptance scenarios of the virtual human pack, which ADR 0166 left a place for.
+
 ### Plugins: LM Pack
 
 - `facts` in `lm/deploy.yaml` (ADR 0180): `deploy` writes the points of `models/history/points` and the cells of the world grid a game names into the facts pack `lm/packs/facts`, each an LM point model, checked by loading it in the engine. A point carries its anchors and calibration target from the calibration of the grid (ADR 0181). The facts pack is no slot of `slots.json`. The Sim runtime is copied only when a slot holds a sim pack.
