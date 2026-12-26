@@ -173,6 +173,15 @@ commit, the library commit, the core version and the verdict's own id into all t
 Where there is no checkout to read a commit from, none is claimed, rather than writing
 null into the field that names the body.
 
+A verdict records the version that ran it, and is not brought forward to match the
+code afterwards. The three verdicts of 26 December say `vh_core 0.5.0` while the core
+says 0.5.1, because 0.5.1 is the stamp itself and changes no number a verdict contains.
+Rerunning to refresh the label would produce the same numbers under a new name, and on
+that logic every version bump would owe eighty seconds of simulation. What the label
+is for is saying which version produced these numbers, not which version was current
+when they were last looked at. `status` is unaffected: it reads the engine and library
+commits, and the core version takes no part in whether the three may be read together.
+
 **23. The page reads artifacts and runs nothing of its own.** It shows the three
 requirements, the detail of whichever group is picked — the resting panel with its
 expected interval and its distance from it, the sensitivity cards with the readouts
