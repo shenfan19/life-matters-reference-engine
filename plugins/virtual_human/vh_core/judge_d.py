@@ -108,8 +108,17 @@ def phase_window(phase: dict, card: dict, series: dict, main: str, step_days: fl
         j = min(n, _idx(day.get('hi') or day['lo'], step_days, n) + 1)
         return {'plan': main, 'lo': i, 'hi': max(j, i + 1), 'by': 'day',
                 'days': [float(day['lo']), float(day.get('hi') or day['lo'])]}
+    # The card may name the readout that dates the phase. Where it does, that one is
+    # used and no other: the fallback below takes the first expectation with an interval,
+    # which can pick out a readout that does not date anything medically — the stages of
+    # chronic kidney disease are filtration rates, and the fallback once dated its G3b
+    # stage by uric acid because the filtration rate had not got there.
+    rows = list(phase.get('expect') or [])
+    named = (phase.get('dated_by') or '').strip()
+    if named:
+        rows = [e for e in rows if e.get('var') == named] or [{'var': named}]
     tried = []
-    for e in (phase.get('expect') or []):
+    for e in rows:
         kind, band = _criterion(e)
         if kind != 'absolute':
             continue
@@ -146,7 +155,7 @@ def phase_window(phase: dict, card: dict, series: dict, main: str, step_days: fl
             else:
                 k = int(ok[0])
             return {'plan': plan, 'lo': k, 'hi': k + 1, 'by': 'readout',
-                    'defined_by': var, 'band': [band.get('lo'), band.get('hi')],
+                    'defined_by': var, 'dated_by_the_card': bool(named), 'band': [band.get('lo'), band.get('hi')],
                     'picked': ('the worst day of the phase' if name == 'peak' else
                                'the last day of the phase' if name in HELD else
                                'the first day of the phase'),
@@ -154,6 +163,7 @@ def phase_window(phase: dict, card: dict, series: dict, main: str, step_days: fl
         tried.append(f'{var} (no arm brings it into {band.get("lo")} to {band.get("hi")})')
     if tried:
         return {'plan': main, 'lo': None, 'hi': None, 'by': 'readout',
+                'dated_by_the_card': bool(named),
                 'why': 'this phase is dated by a state and no readout of it dates one: '
                        + '; '.join(tried)}
     return {'plan': main, 'lo': None, 'hi': None, 'by': 'none',
@@ -358,17 +368,48 @@ def judge_card(card: dict, run: dict, series: dict, step_days: float = 1.0) -> d
                'days': [float(wday), float(n * step_days)]}
         for e in ((card.get('withdrawal') or {}).get('expect') or []):
             wcells.append(_cell(e, cid, 'withdrawal', win, series, step_days, rebase=i0))
+    # A solved protocol is part of the verdict, not a detail of the run: a chronic
+    # card's phases are read off a body held at a target, so whether the hold actually
+    # held belongs on the face of the result.
+    notes, solutions = [], (dis.get('solutions') or {})
+    for u in (dis.get('not_applied') or []):
+        notes.append(f"the protocol was not applied in full: {u.get('var')} "
+                     f"({u.get('label')}) — {u.get('why')}, so whatever it drives was not "
+                     'raised and an attribution that rests on it is not settled')
+    for var, sol in solutions.items():
+        t = sol.get('target') or {}
+        notes.append(f"{var} was solved for, not dosed: {sol.get('first'):.1f} brings "
+                     f"{t.get('var')} to {sol.get('reached'):.4g} by day {sol.get('by_day')} "
+                     f"(the card asks for {t.get('value')})")
+        if sol.get('maintenance') is not None:
+            if sol.get('maintenance_solved'):
+                notes.append(f"{var} maintenance {sol['maintenance']:.1f}, energy balance "
+                             f"{sol.get('energy_balance_ma'):+.2f} kcal a day over the held "
+                             f"stretch, mass drift {sol.get('weight_drift_kg'):+.2f} kg")
+            else:
+                notes.append(f"WARNING: the maintenance level of {var} did not converge — "
+                             f"{sol.get('maintenance_why')}; the body drifts "
+                             f"{sol.get('weight_drift_kg'):+.2f} kg over the held stretch, so a "
+                             'phase read off this course is reading the input as well as the illness')
     counts = {'pass': 0, 'fail': 0, 'marginal': 0, 'gap': 0, 'no_interval': 0}
     for c in cells + wcells:
         counts[c['status']] += 1
     judged = counts['pass'] + counts['fail'] + counts['marginal']
+    # A phase the body never reaches is not a gap in the components and not something
+    # to pass for. The kidney card asks the body through three stages of falling
+    # filtration and over thirty years of held obesity it reaches the first; counting
+    # only the cells would have reported that card as passing on the two cells of the
+    # one phase that happened, which is the "unjudged therefore fine" answer again.
+    missed = [p['phase'] for p in phases
+              if p['window'].get('lo') is None and p['window'].get('by') == 'readout']
     return {'card': cid, 'name': card.get('name'), 'group': 'D',
             'counts_toward_pass': bool(card.get('counts_toward_pass')),
             'protocol': card.get('protocol'), 'arms': dis.get('arms'), 'main': main,
             'withdrawal_day': wday, 'phases': phases, 'cells': cells,
+            'solutions': solutions, 'notes': notes, 'phases_never_reached': missed,
             'withdrawal_cells': wcells, 'counts': counts, 'judged': judged,
-            'status': ('pass' if counts['fail'] == 0 and judged else
-                       'fail' if counts['fail'] else 'not judged'),
+            'status': ('fail' if (counts['fail'] or missed) else
+                       'pass' if judged else 'not judged'),
             'run_id': run.get('run_id'), 'defect_predicted': card.get('defect_predicted'),
             'card_note': card.get('note'),
             'timing': timing(card, series, main, step_days), 'timing_arm': main,
@@ -385,6 +426,7 @@ def not_run(card: dict, why: dict) -> dict:
             'protocol': card.get('protocol'), 'status': 'not run', 'judged': 0,
             'counts': {'pass': 0, 'fail': 0, 'marginal': 0, 'gap': n, 'no_interval': 0},
             'cells': [], 'withdrawal_cells': [], 'phases': [], 'recovery': [], 'timing': [],
+            'solutions': why.get('solutions') or {}, 'notes': [], 'phases_never_reached': [],
             'why': why.get('why'), 'arms': (why.get('arms') or {}).get('meta'),
             'card_note': card.get('note')}
 
@@ -406,6 +448,8 @@ def summarize(verdicts: list) -> dict:
         tiers[tier] = {'cards': [v['card'] for v in rows], 'n_cards': len(rows),
                        'counts': c, 'judged': c['pass'] + c['fail'] + c['marginal'],
                        'cards_failing': [v['card'] for v in rows if v['status'] == 'fail'],
+                       'phases_never_reached': {v['card']: v['phases_never_reached'] for v in rows
+                                                if v.get('phases_never_reached')},
                        'cards_not_run': [v['card'] for v in rows if v['status'] == 'not run']}
     counted = tiers['counted']
     return {'group': 'D', 'tiers': tiers, 'counts': counted['counts'],
