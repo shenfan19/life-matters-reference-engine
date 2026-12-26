@@ -42,6 +42,9 @@ messages.mo
 # entirely since it was first added (2026-06-19). Discovered 2026-07-10 while
 # adding new tests there.
 /models/
+# The same folder as a symlink to the sibling repo: `/models/` with the slash
+# matches a directory only, so the link itself stayed untracked-but-listed.
+/models
 
 # CLI outputs (folder tracked, contents ignored)
 output/*
